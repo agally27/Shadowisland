@@ -396,14 +396,16 @@ export class Game {
 
   private updateMenuCamera(dt: number): void {
     // Slow cinematic orbit around the heliport.
-    this.menuOrbit += dt * 0.025;
+    this.menuOrbit += dt * 0.02;
     const zone = this.world.playableZone;
-    const r = 150;
-    const x = zone.x + Math.cos(this.menuOrbit + 0.6) * r;
-    const z = zone.z + Math.sin(this.menuOrbit + 0.6) * r;
-    const y = Math.max(this.world.groundHeight(x, z) + 30, 52);
+    const a = this.menuOrbit + 0.55;
+    const r = 135 + Math.sin(this.menuOrbit * 0.7) * 20;
+    const x = zone.x + Math.cos(a) * r;
+    const z = zone.z + Math.sin(a) * r;
+    const y = Math.max(this.world.groundHeight(x, z) + 14, zone.padHeight + 20);
     this.camera.position.set(x, y, z);
-    this.camera.lookAt(zone.x, zone.padHeight + 4, zone.z);
+    // Look slightly past the compound centre so the mountains frame the shot.
+    this.camera.lookAt(zone.x - Math.cos(a) * 40, zone.padHeight + 6, zone.z - Math.sin(a) * 40);
     if (this.camera.fov !== 50) {
       this.camera.fov = 50;
       this.camera.updateProjectionMatrix();
