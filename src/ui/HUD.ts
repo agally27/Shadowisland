@@ -1,0 +1,123 @@
+import type { EventBus } from '../core/EventBus';
+import type { AlertPhase, GameEvents } from '../core/GameEvents';
+import { el, show } from './dom';
+import { controlsTable } from './ControlsGuide';
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+/** In-game heads-up display driven by game events and per-frame status. */
+export class HUD {
+  readonly root: HTMLDivElement;
+  private readonly missionName: HTMLDivElement;
+  private readonly objectiveList: HTMLUListElement;
+  private readonly alert: HTMLDivElement;
+  private readonly prompt: HTMLDivElement;
+  private readonly promptText: HTMLSpanElement;
+  private readonly stance: HTMLDivElement;
+  private readonly noiseBar: HTMLDivElement;
+  private readonly zone: HTMLDivElement;
+  private readonly guide: HTMLDivElement;
+  private readonly toasts: HTMLDivElement;
+  private readonly compass: HTMLDivElement;
+  private readonly zoneTitle: HTMLDivElement;
+  private readonly boundary: HTMLDivElement;
+  private readonly lockHint: HTMLDivElement;
+  private zoneTimer = 0;
+  private noise = 0;
+
+  constructor(parent: HTMLElement, events: EventBus<GameEvents>) {
+    this.root = el('div', 'hud hidden', undefined, parent);
+    this.root.setAttribute('data-testid', 'hud');
+    const obj = el('div', 'objectives', undefined, this.root);
+    this.missionName = el('div', 'mission', '', obj);
+    this.objectiveList = el('ul', '', undefined, obj);
+    this.compass = el('div', 'compass', 'N', this.root);
+    this.alert = el('div', 'alert-banner hidden', '', this.root);
+    this.alert.setAttribute('data-testid', 'alert-banner');
+    el('div', 'crosshair', undefined, this.root);
+    this.prompt = el('div', 'prompt hidden', undefined, this.root);
+    this.prompt.setAttribute('data-testid', 'interaction-prompt');
+    el('span', 'key', 'E', this.prompt);
+    this.promptText = el('span', '', '', this.prompt);
+    const status = el('div', 'status', undefined, this.root);
+    this.zone = el('div', 'zone', '', status);
+    this.stance = el('div', 'stance', 'Standing', status);
+    const noise = el('div', 'noise', undefined, status);
+    this.noiseBar = el('div', '', undefined, noise);
+    this.guide = el('div', 'guide', undefined, this.root);
+    controlsTable(this.guide);
+    this.toasts = el('div', 'toasts', undefined, this.root);
+    this.zoneTitle = el('div', 'zone-title', '', this.root);
+    this.boundary = el('div', 'boundary-warning hidden', 'Leaving the operational area', this.root);
+    this.lockHint = el('div', 'lock-hint hidden', 'Click to capture the mouse · or drag to look', this.root);
+
+    events.on('mission:objectives', ({ missionName, objectives }) => {
+      this.missionName.textContent = missionName;
+      this.objectiveList.innerHTML = '';
+      for (const o of objectives) el('li', o.state, o.text, this.objectiveList);
+    });
+    events.on('interaction:focus', ({ prompt }) => {
+      show(this.prompt, prompt !== null);
+      if (prompt) this.promptText.textContent = prompt;
+    });
+    events.on('mission:message', ({ text, tone }) => this.toast(text, tone));
+    events.on('alert:phase', ({ phase, timer }) => this.setAlert(phase, timer));
+    events.on('noise', ({ radius, source }) => {
+      if (source === 'footstep' || source === 'landing') this.noise = Math.max(this.noise, radius);
+    });
+    events.on('zone:entered', ({ name }) => this.showZoneTitle(name));
+  }
+
+  show(visible: boolean): void {
+    show(this.root, visible);
+  }
+
+  setGuideVisible(v: boolean): void {
+    show(this.guide, v);
+  }
+
+  get guideVisible(): boolean {
+    return !this.guide.classList.contains('hidden');
+  }
+
+  toast(text: string, tone: 'info' | 'success' | 'warning' = 'info'): void {
+    const t = el('div', `toast ${tone}`, text, this.toasts);
+    setTimeout(() => t.classList.add('fade'), 3500);
+    setTimeout(() => t.remove(), 4200);
+  }
+
+  private setAlert(phase: AlertPhase, timer: number): void {
+    if (phase === 'infiltration') {
+      show(this.alert, false);
+      return;
+    }
+    show(this.alert, true);
+    this.alert.className = `alert-banner ${phase}`;
+    const label = phase.toUpperCase();
+    this.alert.textContent = phase === 'alert' ? label : `${label} ${timer.toFixed(1).padStart(4, '0')}`;
+  }
+
+  private showZoneTitle(name: string): void {
+    this.zoneTitle.innerHTML = `<small>Entering</small>${name}`;
+    this.zoneTitle.classList.add('visible');
+    this.zone.textContent = name;
+    this.zoneTimer = 4;
+  }
+
+  /** Per-frame status update. Heading is a compass bearing in degrees. */
+  update(dt: number, status: { stance: string; heading: number; nearBoundary: boolean; pointerLocked: boolean }): void {
+    this.stance.textContent = status.stance;
+    this.noise = Math.max(0, this.noise - dt * 10);
+    const frac = Math.min(1, this.noise / 16);
+    this.noiseBar.style.width = `${frac * 100}%`;
+    this.noiseBar.style.background = frac > 0.6 ? 'var(--ui-alert)' : frac > 0.3 ? 'var(--ui-warn)' : 'var(--ui-accent)';
+    const h = ((status.heading % 360) + 360) % 360;
+    this.compass.innerHTML = `${COMPASS[Math.round(h / 45) % 8]}<small>${Math.round(h).toString().padStart(3, '0')}°</small>`;
+    show(this.boundary, status.nearBoundary);
+    show(this.lockHint, !status.pointerLocked);
+    if (this.zoneTimer > 0) {
+      this.zoneTimer -= dt;
+      if (this.zoneTimer <= 0) this.zoneTitle.classList.remove('visible');
+    }
+  }
+}

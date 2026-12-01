@@ -1,0 +1,486 @@
+import * as THREE from 'three';
+import { EventBus } from './EventBus';
+import type { GameEvents, GameState } from './GameEvents';
+import { SettingsStore, type GameSettings } from './Settings';
+import { InputManager } from './InputManager';
+import { PhysicsWorld } from './PhysicsWorld';
+import { RenderPipeline } from './RenderPipeline';
+import { AssetManager } from './AssetManager';
+import { PerformanceMonitor } from './PerformanceMonitor';
+import { GameLoop } from './GameLoop';
+import { QUALITY_PRESETS, type QualityLevel } from '../config/quality';
+import { CAMERA_CONFIG } from '../config/gameConfig';
+import { HELIPORT_SPAWN } from '../config/world/heliportLayout';
+import { getZone } from '../config/world/zones';
+import { MaterialLibrary } from '../rendering/MaterialLibrary';
+import { World } from '../world/World';
+import { AtmosphereSystem } from '../environment/AtmosphereSystem';
+import { createSoldier } from '../characters/ProceduralSoldier';
+import { Player } from '../player/Player';
+import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
+import { AISystem } from '../ai/AISystem';
+import type { VisionTarget } from '../ai/perception/Perception';
+import { InteractionSystem } from '../gameplay/InteractionSystem';
+import { Inventory } from '../gameplay/Inventory';
+import { MissionSystem } from '../gameplay/MissionSystem';
+import { CheckpointSystem } from '../gameplay/CheckpointSystem';
+import { HeliportSector } from '../gameplay/SectorSetup';
+import { HELIPORT_MISSION } from '../gameplay/missions/heliportInfiltration';
+import { AudioManager } from '../audio/AudioManager';
+import { UIManager } from '../ui/UIManager';
+import { installDebugApi } from './DebugApi';
+
+export interface GameOptions {
+  quality?: QualityLevel;
+  /** Automated-test mode: no audio, no pointer-lock pause, debug hooks. */
+  test: boolean;
+  showPerf?: boolean;
+  timeOfDay?: GameSettings['timeOfDay'];
+  weather?: GameSettings['weather'];
+}
+
+/** A target that can never be seen — used while no one is playing (menus). */
+const NO_TARGET: VisionTarget = {
+  position: new THREE.Vector3(0, -10000, 0),
+  crouched: true,
+  running: false,
+  visibilityPoints: () => [new THREE.Vector3(0, -10000, 0)],
+};
+
+/**
+ * Composition root and lifecycle owner. Creates every system, runs the
+ * loading sequence, owns the game-state machine and the per-frame update
+ * order. Systems never reach into each other through the Game; they receive
+ * dependencies at construction and communicate through the EventBus.
+ */
+export class Game {
+  readonly events = new EventBus<GameEvents>();
+  readonly settings: SettingsStore;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(62, 1, CAMERA_CONFIG.near, CAMERA_CONFIG.far);
+  readonly perf = new PerformanceMonitor();
+  readonly assets = new AssetManager();
+  pipeline!: RenderPipeline;
+  physics!: PhysicsWorld;
+  input!: InputManager;
+  materials!: MaterialLibrary;
+  world!: World;
+  atmosphere!: AtmosphereSystem;
+  player!: Player;
+  tpCamera!: ThirdPersonCamera;
+  ai!: AISystem;
+  interactions!: InteractionSystem;
+  inventory!: Inventory;
+  mission!: MissionSystem;
+  checkpoints!: CheckpointSystem;
+  sector!: HeliportSector;
+  audio: AudioManager;
+  ui!: UIManager;
+  private loop: GameLoop | null = null;
+  private stateValue: GameState = 'boot';
+  private time = 0;
+  private menuOrbit = 0;
+  private lastLockLoss = 0;
+  private lampPositions: THREE.Vector3[] = [];
+  private readonly spawnPosition = new THREE.Vector3();
+  private spawnFacing = 0;
+  frameCount = 0;
+
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly uiRoot: HTMLElement,
+    readonly options: GameOptions,
+  ) {
+    const overrides: Partial<GameSettings> = {};
+    if (options.quality) overrides.quality = options.quality;
+    if (options.showPerf !== undefined) overrides.showPerformance = options.showPerf;
+    if (options.timeOfDay) overrides.timeOfDay = options.timeOfDay;
+    if (options.weather) overrides.weather = options.weather;
+    this.settings = new SettingsStore(overrides);
+    this.audio = new AudioManager(options.test);
+    this.scene.name = 'shadow-island';
+  }
+
+  get state(): GameState {
+    return this.stateValue;
+  }
+
+  private setState(next: GameState): void {
+    const from = this.stateValue;
+    if (from === next) return;
+    this.stateValue = next;
+    this.events.emit('state:changed', { from, to: next });
+  }
+
+  private nextFrame(): Promise<void> {
+    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }
+
+  async init(): Promise<void> {
+    this.setState('loading');
+    const s = this.settings.get();
+    const quality = QUALITY_PRESETS[s.quality];
+    this.ui = new UIManager(
+      this.uiRoot,
+      this.events,
+      this.settings,
+      HELIPORT_MISSION.briefing,
+      { start: () => this.startMission(), settings: () => this.openSettingsFrom('menu') },
+      {
+        resume: () => this.resume(),
+        restart: () => this.restartFromCheckpoint(),
+        settings: () => this.openSettingsFrom('pause'),
+        quit: () => this.quitToMenu(),
+      },
+    );
+    const progress = async (p: number, label: string) => {
+      this.ui.loading.set(p, label);
+      this.events.emit('loading:progress', { progress: p, label });
+      await this.nextFrame();
+    };
+
+    await progress(0.02, 'Initialising renderer');
+    this.pipeline = new RenderPipeline(this.container, this.scene, this.camera);
+    this.pipeline.applyQuality(quality);
+    this.pipeline.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.ui.result.show('failed', 'Graphics context lost', 'The browser reset the graphics device. Reload the page to continue.', [['Reload', () => location.reload()]]);
+    });
+    this.input = new InputManager(this.pipeline.canvas);
+
+    await progress(0.04, 'Starting physics');
+    this.physics = await PhysicsWorld.create();
+
+    await progress(0.05, 'Generating materials');
+    this.materials = new MaterialLibrary(quality.textureSize, Math.min(quality.anisotropy, this.pipeline.maxAnisotropy));
+
+    const zone = getZone('heliport');
+    const spawnX = zone.x + HELIPORT_SPAWN.x;
+    const spawnZ = zone.z + HELIPORT_SPAWN.z;
+    this.world = new World(
+      { scene: this.scene, physics: this.physics, materials: this.materials, assets: this.assets, events: this.events, quality },
+      [{ x: spawnX, z: spawnZ, r: 9 }],
+    );
+    this.spawnPosition.set(spawnX, this.world.groundHeight(spawnX, spawnZ) + 0.05, spawnZ);
+    this.spawnFacing = -THREE.MathUtils.degToRad(HELIPORT_SPAWN.facing);
+    await this.world.load(this.spawnPosition, (p, label) => progress(0.06 + p * 0.7, label));
+
+    await progress(0.8, 'Configuring atmosphere');
+    this.atmosphere = new AtmosphereSystem(this.scene, this.pipeline.renderer, quality);
+
+    await progress(0.84, 'Deploying operative');
+    const visual = createSoldier(this.materials, 'operative');
+    this.scene.add(visual.root);
+    this.player = new Player(this.physics, visual, this.spawnPosition, this.spawnFacing, this.events, this.world.surfaceKind);
+    this.player.onFootstep = (surface, intensity) => this.audio.footstep(surface, intensity);
+    this.tpCamera = new ThirdPersonCamera(this.camera, this.physics, this.world.groundHeight);
+    this.tpCamera.snapBehind(this.spawnFacing);
+
+    await progress(0.88, 'Garrison taking positions');
+    this.ai = new AISystem(this.events, this.physics);
+    this.interactions = new InteractionSystem(this.events);
+    this.inventory = new Inventory(this.events);
+    this.checkpoints = new CheckpointSystem(this.events);
+    this.sector = new HeliportSector({
+      scene: this.scene, physics: this.physics, materials: this.materials, quality, world: this.world, ai: this.ai,
+      interactions: this.interactions, inventory: this.inventory, events: this.events, playerPosition: () => this.player.position,
+    });
+    this.mission = new MissionSystem(HELIPORT_MISSION, this.events);
+    this.mission.onCheckpoint = (id) => this.saveCheckpoint(id);
+    for (const s of this.world.structures.values()) {
+      for (const name of ['lamp', 'doorLamp']) {
+        const a = s.anchors[name];
+        if (a) this.lampPositions.push(a.getWorldPosition(new THREE.Vector3()));
+      }
+    }
+
+    this.applySettings(this.settings.get(), true);
+    this.settings.subscribe((next) => this.applySettings(next, false));
+    this.wireEvents();
+
+    await progress(0.93, 'Compiling shaders');
+    this.physics.step(1 / 60);
+    this.updateMenuCamera(0);
+    this.world.update(0, 0, this.camera.position, this.player.position);
+    this.atmosphere.update(0, this.camera, this.player.position);
+    await this.pipeline.precompile();
+
+    await progress(1, 'Ready');
+    this.mission.publish();
+    this.saveCheckpoint('insertion');
+    this.ui.hideLoading();
+    this.enterMenu();
+    this.loop = new GameLoop((dt, t) => this.frame(dt, t));
+    this.loop.start();
+    installDebugApi(this);
+  }
+
+  // ---------------------------------------------------------------- settings
+  private applySettings(s: GameSettings, initial: boolean): void {
+    const quality = QUALITY_PRESETS[s.quality];
+    if (!initial) {
+      this.pipeline.applyQuality(quality);
+      this.atmosphere.applyQuality(quality);
+      this.world.applyQuality(quality);
+    }
+    this.atmosphere.apply(s.timeOfDay, s.weather);
+    this.pipeline.setExposure(this.atmosphere.timeOfDay.exposure);
+    const lightsOn = this.atmosphere.artificialLights;
+    this.materials.setArtificialLights(lightsOn);
+    for (const sl of this.ai.searchlights) sl.setEnabled(lightsOn);
+    this.world.vegetation.setWind(this.atmosphere.weather.windStrength);
+    this.audio.setWind(this.atmosphere.weather.windStrength);
+    this.ai.visibilityFactor = this.atmosphere.visibilityFactor;
+    this.ai.hearingFactor = 1 / (1 + this.atmosphere.weather.windStrength * 0.35);
+    this.tpCamera.baseFov = s.fov;
+    this.tpCamera.sensitivity = s.mouseSensitivity;
+    this.tpCamera.invertY = s.invertY;
+    this.audio.setVolume(s.masterVolume);
+    this.ui.perf.setVisible(s.showPerformance);
+    this.ui.hud.setGuideVisible(s.showControls);
+  }
+
+  private openSettingsFrom(origin: 'menu' | 'pause'): void {
+    this.audio.uiClick();
+    if (origin === 'menu') this.ui.menu.show(false);
+    else this.ui.pause.show(false);
+    this.ui.openSettings(() => {
+      if (origin === 'menu') this.ui.menu.show(true);
+      else this.ui.pause.show(true);
+    });
+  }
+
+  // ------------------------------------------------------------------ events
+  private wireEvents(): void {
+    const gesture = () => this.audio.unlock();
+    window.addEventListener('pointerdown', gesture);
+    window.addEventListener('keydown', gesture);
+
+    this.input.onPointerLockChange((locked) => {
+      if (!locked && this.state === 'playing' && !this.options.test) {
+        this.lastLockLoss = performance.now();
+        this.pause();
+      }
+    });
+    this.pipeline.canvas.addEventListener('click', () => {
+      if (this.state === 'playing' && !this.input.pointerLocked && !this.options.test) void this.input.requestPointerLock();
+    });
+    this.events.on('player:captured', () => this.onCaptured());
+    this.events.on('mission:complete', () => this.onMissionComplete());
+    this.events.on('alert:phase', ({ phase }) => {
+      if (phase !== this.lastPhase) this.audio.alertStinger(phase);
+      this.lastPhase = phase;
+    });
+  }
+
+  private lastPhase = 'infiltration';
+
+  // ------------------------------------------------------------- transitions
+  private enterMenu(): void {
+    this.setState('menu');
+    this.input.setEnabled(false);
+    this.ui.hud.show(false);
+    this.ui.pause.show(false);
+    this.ui.result.hide();
+    this.ui.menu.show(true);
+  }
+
+  startMission(): void {
+    this.audio.unlock();
+    this.audio.uiClick();
+    this.ui.menu.show(false);
+    this.ui.hud.show(true);
+    this.input.setEnabled(true);
+    this.tpCamera.snapBehind(this.player.controller.facing);
+    this.world.zones.resetTracking();
+    this.setState('playing');
+    if (!this.options.test) void this.input.requestPointerLock();
+    this.events.emit('mission:message', { text: 'Objective: infiltrate the heliport. Stay out of sight.', tone: 'info' });
+  }
+
+  pause(): void {
+    if (this.state !== 'playing') return;
+    this.setState('paused');
+    this.input.setEnabled(false);
+    this.input.exitPointerLock();
+    this.ui.pause.show(true);
+  }
+
+  resume(): void {
+    if (this.state !== 'paused') return;
+    this.audio.uiClick();
+    this.ui.pause.show(false);
+    this.ui.settings.close();
+    this.input.setEnabled(true);
+    this.setState('playing');
+    if (!this.options.test) void this.input.requestPointerLock();
+  }
+
+  private saveCheckpoint(id: string): void {
+    this.checkpoints.save({
+      id,
+      position: this.player.position,
+      facing: this.player.controller.facing,
+      objectiveIndex: this.mission.progressIndex,
+      inventory: [...this.inventory.list()],
+      consumed: this.sector.consumed(),
+    });
+  }
+
+  restartFromCheckpoint(): void {
+    const cp = this.checkpoints.latest;
+    if (!cp) return;
+    this.audio.uiClick();
+    this.player.teleport(cp.position, cp.facing);
+    this.tpCamera.snapBehind(cp.facing);
+    this.inventory.restore(cp.inventory);
+    this.mission.setProgress(cp.objectiveIndex);
+    this.sector.restore(cp.consumed);
+    this.ai.reset();
+    this.ui.result.hide();
+    this.ui.pause.show(false);
+    this.ui.hud.show(true);
+    this.input.setEnabled(true);
+    this.setState('playing');
+    if (!this.options.test) void this.input.requestPointerLock();
+  }
+
+  quitToMenu(): void {
+    this.audio.uiClick();
+    this.player.teleport(this.spawnPosition, this.spawnFacing);
+    this.inventory.restore([]);
+    this.mission.setProgress(0);
+    this.sector.restore([]);
+    this.ai.reset();
+    this.saveCheckpoint('insertion');
+    this.input.exitPointerLock();
+    this.enterMenu();
+  }
+
+  private onCaptured(): void {
+    if (this.state !== 'playing') return;
+    this.setState('failed');
+    this.input.setEnabled(false);
+    this.input.exitPointerLock();
+    this.ui.result.show('failed', 'Captured', 'You were detected and taken by the garrison. Mission failed.', [
+      ['Retry from checkpoint', () => this.restartFromCheckpoint()],
+      ['Main menu', () => this.quitToMenu()],
+    ]);
+  }
+
+  private onMissionComplete(): void {
+    this.setState('complete');
+    this.input.setEnabled(false);
+    this.input.exitPointerLock();
+    this.ui.result.show('success', 'Sector Cleared', HELIPORT_MISSION.completeText, [
+      ['Continue exploring', () => {
+        this.ui.result.hide();
+        this.input.setEnabled(true);
+        this.setState('playing');
+        if (!this.options.test) void this.input.requestPointerLock();
+      }],
+      ['Main menu', () => this.quitToMenu()],
+    ]);
+  }
+
+  // ------------------------------------------------------------------- frame
+  private lightBoost = (target: VisionTarget): number => {
+    if (!this.atmosphere.artificialLights) return 0;
+    for (const p of this.lampPositions) {
+      const dx = p.x - target.position.x;
+      const dz = p.z - target.position.z;
+      if (dx * dx + dz * dz < 49) return 0.3;
+    }
+    return 0;
+  };
+
+  private updateMenuCamera(dt: number): void {
+    // Slow cinematic orbit around the heliport.
+    this.menuOrbit += dt * 0.025;
+    const zone = this.world.playableZone;
+    const r = 150;
+    const x = zone.x + Math.cos(this.menuOrbit + 0.6) * r;
+    const z = zone.z + Math.sin(this.menuOrbit + 0.6) * r;
+    const y = Math.max(this.world.groundHeight(x, z) + 30, 52);
+    this.camera.position.set(x, y, z);
+    this.camera.lookAt(zone.x, zone.padHeight + 4, zone.z);
+    if (this.camera.fov !== 50) {
+      this.camera.fov = 50;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  private handleGlobalInput(): void {
+    const input = this.input;
+    if (input.wasPressed('togglePerf')) this.settings.update({ showPerformance: !this.settings.get().showPerformance });
+    if (this.state === 'playing') {
+      if (input.wasPressed('toggleControls')) this.settings.update({ showControls: !this.ui.hud.guideVisible });
+      if (input.wasPressed('toggleDebug')) this.ai.setDebug(!this.ai.debugEnabled);
+      // Escape when not pointer-locked (lock loss already pauses).
+      if (input.wasPressed('pause') && performance.now() - this.lastLockLoss > 300) this.pause();
+    } else if (this.state === 'paused') {
+      if (input.wasPressed('pause') && !this.ui.settingsOpen && performance.now() - this.lastLockLoss > 300) this.resume();
+    }
+  }
+
+  private frame(dt: number, time: number): void {
+    this.time += dt;
+    this.frameCount++;
+    this.handleGlobalInput();
+    const playing = this.state === 'playing';
+
+    if (playing) {
+      const { dx, dy } = this.input.consumeMouseDelta();
+      this.tpCamera.applyMouse(dx, dy);
+      this.player.update(dt, this.input, this.tpCamera);
+      this.ai.update(dt, this.player, this.lightBoost);
+      this.physics.step(dt);
+      this.interactions.update(this.player.position, this.tpCamera.forward(), this.input.wasPressed('interact'));
+      this.mission.update(this.player.position);
+      this.sector.update(dt);
+      this.tpCamera.update(dt, { position: this.player.position, crouched: this.player.crouched, running: this.player.running });
+    } else if (this.state === 'menu') {
+      this.ai.update(dt, NO_TARGET, () => 0);
+      this.physics.step(dt);
+      this.sector.update(dt);
+      this.updateMenuCamera(dt);
+    }
+
+    if (this.state !== 'paused') {
+      const focus = playing ? this.player.position : this.camera.position;
+      this.world.update(dt, this.time, this.camera.position, this.player.position);
+      this.atmosphere.update(this.time, this.camera, focus);
+    }
+    this.audio.update(dt);
+
+    if (playing) {
+      const heading = THREE.MathUtils.radToDeg(-this.tpCamera.yaw);
+      this.ui.hud.update(dt, {
+        stance: this.player.crouched ? 'Crouched' : this.player.running ? 'Running' : this.player.controller.actualSpeed > 0.3 ? 'Walking' : 'Standing',
+        heading,
+        nearBoundary: this.world.boundaryDistance(this.player.position) < 18,
+        pointerLocked: this.input.pointerLocked || this.options.test,
+      });
+    }
+
+    this.pipeline.render(time);
+    this.perf.setCounter('chunks', `${this.world.terrain.chunkCount} (+${this.world.terrain.pendingJobs} queued)`);
+    this.perf.setCounter('trees', this.world.vegetation.treeCount);
+    this.perf.setCounter('colliders', this.physics.colliderCount);
+    this.perf.setCounter('ai', `${this.ai.guards.length} guards · ${this.ai.phase}`);
+    this.perf.setCounter('pos', `${this.player.position.x.toFixed(0)}, ${this.player.position.y.toFixed(1)}, ${this.player.position.z.toFixed(0)}`);
+    this.perf.recordFrame(dt, this.pipeline.renderer);
+    this.ui.perf.update(this.perf.latest, `WebGL2 · ${this.settings.get().quality}`);
+    this.input.endFrame();
+  }
+
+  dispose(): void {
+    this.loop?.stop();
+    this.input.dispose();
+    this.atmosphere.dispose();
+    this.pipeline.dispose();
+    this.physics.dispose();
+    this.audio.dispose();
+    this.events.clear();
+  }
+}

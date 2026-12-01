@@ -1,0 +1,56 @@
+/**
+ * Input action bindings. Gameplay code only ever queries *actions*; key codes
+ * live exclusively here so remapping is a data change (future settings UI).
+ * Codes follow KeyboardEvent.code (layout independent).
+ */
+export type GameAction =
+  | 'moveForward'
+  | 'moveBackward'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'run'
+  | 'crouch'
+  | 'jump'
+  | 'interact'
+  | 'pause'
+  | 'togglePerf'
+  | 'toggleControls'
+  | 'toggleDebug';
+
+export type InputBindings = Record<GameAction, readonly string[]>;
+
+export const DEFAULT_BINDINGS: InputBindings = {
+  moveForward: ['KeyW', 'ArrowUp'],
+  moveBackward: ['KeyS', 'ArrowDown'],
+  moveLeft: ['KeyA', 'ArrowLeft'],
+  moveRight: ['KeyD', 'ArrowRight'],
+  run: ['ShiftLeft', 'ShiftRight'],
+  // Ctrl is the requested crouch key. Browsers reserve Ctrl+W (close tab), so
+  // C is bound as an always-safe alternative.
+  crouch: ['ControlLeft', 'ControlRight', 'KeyC'],
+  jump: ['Space'],
+  interact: ['KeyE'],
+  pause: ['Escape', 'KeyP'],
+  togglePerf: ['F2', 'Backquote'],
+  toggleControls: ['KeyH'],
+  toggleDebug: ['F4'],
+};
+
+/** Keys whose browser default action must be suppressed while playing. */
+export const PREVENT_DEFAULT_CODES = new Set([
+  'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F2', 'F4', 'Tab',
+  'ControlLeft', 'ControlRight',
+]);
+
+export const CONTROL_GUIDE: ReadonlyArray<{ keys: string; label: string }> = [
+  { keys: 'W A S D', label: 'Move' },
+  { keys: 'Mouse', label: 'Look' },
+  { keys: 'Shift', label: 'Run (noisy)' },
+  { keys: 'Ctrl / C', label: 'Crouch (quiet)' },
+  { keys: 'Space', label: 'Jump' },
+  { keys: 'E', label: 'Interact' },
+  { keys: 'Esc', label: 'Pause' },
+  { keys: 'H', label: 'Toggle this guide' },
+  { keys: '` / F2', label: 'Performance overlay' },
+  { keys: 'F4', label: 'Debug: guard vision' },
+];

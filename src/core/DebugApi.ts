@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import type { Game } from './Game';
+import type { GameSettings } from './Settings';
+
+/**
+ * Read-mostly automation / diagnostics hooks exposed on `window.__shadowIsland`.
+ * Used by Playwright tests and handy in the browser console. Contains no
+ * gameplay logic of its own.
+ */
+export interface ShadowIslandDebugApi {
+  readonly state: string;
+  readonly frameCount: number;
+  player(): { x: number; y: number; z: number; grounded: boolean; stance: string; speed: number; ground: number };
+  camera(): { x: number; y: number; z: number; yaw: number; pitch: number };
+  teleport(x: number, z: number, facingDeg?: number): void;
+  look(dx: number, dy: number): void;
+  start(): void;
+  pause(): void;
+  resume(): void;
+  settings(patch?: Partial<GameSettings>): GameSettings;
+  guards(): Array<{ id: string; state: string; x: number; z: number; suspicion: number }>;
+  alertPhase(): string;
+  objectives(): { index: number; complete: boolean };
+  inventory(): string[];
+  renderInfo(): { calls: number; triangles: number; fps: number; frameMs: number };
+  structures(): string[];
+  assetErrors(): string[];
+  /** Visible renderable count per world subsystem (profiling aid). */
+  sceneStats(): Record<string, number>;
+  /** Enable/disable hostile AI (deterministic automated tests). */
+  setAIEnabled(on: boolean): void;
+  interactionPrompt(): string | null;
+  searchlights(): Array<{ id: string; lamp: number[]; dir: number[]; tracking: boolean }>;
+}
+
+declare global {
+  interface Window {
+    __shadowIsland?: ShadowIslandDebugApi;
+  }
+}
+
+export function installDebugApi(game: Game): void {
+  const api: ShadowIslandDebugApi = {
+    get state() {
+      return game.state;
+    },
+    get frameCount() {
+      return game.frameCount;
+    },
+    player: () => {
+      const p = game.player.position;
+      return {
+        x: p.x, y: p.y, z: p.z,
+        grounded: game.player.controller.grounded,
+        stance: game.player.controller.stance,
+        speed: game.player.controller.actualSpeed,
+        ground: game.world.groundHeight(p.x, p.z),
+      };
+    },
+    camera: () => ({ ...game.camera.position, yaw: game.tpCamera.yaw, pitch: game.tpCamera.pitch }),
+    teleport: (x, z, facingDeg = 0) => {
+      const facing = -THREE.MathUtils.degToRad(facingDeg);
+      game.player.teleport(new THREE.Vector3(x, game.world.groundHeight(x, z) + 0.1, z), facing);
+      game.tpCamera.snapBehind(facing);
+    },
+    look: (dx, dy) => game.input.injectMouseDelta(dx, dy),
+    start: () => game.startMission(),
+    pause: () => game.pause(),
+    resume: () => game.resume(),
+    settings: (patch) => {
+      if (patch) game.settings.update(patch);
+      return { ...game.settings.get() };
+    },
+    guards: () => game.ai.guards.map((g) => ({ id: g.id, state: g.state, x: g.position.x, z: g.position.z, suspicion: g.suspicion })),
+    alertPhase: () => game.ai.phase,
+    objectives: () => ({ index: game.mission.progressIndex, complete: game.mission.isComplete }),
+    inventory: () => game.inventory.list().map((i) => i.id),
+    renderInfo: () => ({
+      calls: game.perf.latest.drawCalls,
+      triangles: game.perf.latest.triangles,
+      fps: game.perf.latest.fps,
+      frameMs: game.perf.latest.frameMs,
+    }),
+    structures: () => [...game.world.structures.keys()],
+    assetErrors: () => [...game.assets.errors],
+    setAIEnabled: (on) => {
+      game.ai.enabled = on;
+    },
+    interactionPrompt: () => {
+      const el = document.querySelector('[data-testid="interaction-prompt"]');
+      return el && !el.classList.contains('hidden') ? (el.textContent ?? '').replace(/^E/, '') : null;
+    },
+    searchlights: () =>
+      game.ai.searchlights.map((s) => ({ id: s.id, lamp: s.lampWorld.toArray(), dir: s.direction.toArray(), tracking: s.tracking })),
+    sceneStats: () => {
+      const stats: Record<string, number> = {};
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(game.camera.projectionMatrix, game.camera.matrixWorldInverse),
+      );
+      const walk = (o: THREE.Object3D, bucket: string): void => {
+        if (!o.visible) return;
+        const m = o as THREE.Mesh;
+        if ((m.isMesh || (o as THREE.Points).isPoints) && (!o.frustumCulled || frustum.intersectsObject(o))) {
+          stats[bucket] = (stats[bucket] ?? 0) + 1;
+        }
+        for (const c of o.children) walk(c, bucket);
+      };
+      for (const child of game.scene.children) {
+        if (child.name === 'world') for (const sub of child.children) walk(sub, `world/${sub.name.split(':')[0]}`);
+        else walk(child, child.name || child.type);
+      }
+      stats['batching'] = 0;
+      (stats as Record<string, unknown>)['batchingDetail'] = game.world.batchingStats;
+      return stats;
+    },
+  };
+  window.__shadowIsland = api;
+}

@@ -1,0 +1,204 @@
+import { expect, test } from '@playwright/test';
+import { bootGame, frames, holdKey, player, startPlaying, teleport, trackErrors } from './helpers';
+
+// Heliport zone centre (see src/config/world/zones.ts); layout coordinates are relative to it.
+const HZ = { x: 120, z: 380 };
+
+test.describe('boot & rendering', () => {
+  test('loads to the main menu with a rendered 3D scene and no errors', async ({ page }) => {
+    const errors = trackErrors(page);
+    await bootGame(page);
+    await expect(page.getByTestId('main-menu')).toBeVisible();
+    await frames(page, 5);
+    const info = await page.evaluate(() => window.__shadowIsland!.renderInfo());
+    expect(info.calls).toBeGreaterThan(20);
+    expect(info.triangles).toBeGreaterThan(50_000);
+    const structures = await page.evaluate(() => window.__shadowIsland!.structures());
+    expect(structures).toEqual(expect.arrayContaining(['hangar-1', 'control-tower', 'ops-office', 'tower-se']));
+    expect(await page.evaluate(() => window.__shadowIsland!.assetErrors())).toEqual([]);
+    await page.screenshot({ path: 'test-results/menu.png' });
+    expect(errors).toEqual([]);
+  });
+
+  test('switching quality presets at runtime keeps rendering', async ({ page }) => {
+    const errors = trackErrors(page);
+    await bootGame(page);
+    for (const quality of ['medium', 'high', 'low'] as const) {
+      await page.evaluate((q) => window.__shadowIsland!.settings({ quality: q }), quality);
+      await frames(page, 3);
+    }
+    await page.evaluate(() => window.__shadowIsland!.settings({ timeOfDay: 'night', weather: 'blizzard' }));
+    await frames(page, 3);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('player', () => {
+  test('walks with W, stays grounded on the terrain', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // Open ground east of the compound, facing south (away from the fence).
+    await teleport(page, HZ.x + 150, HZ.z + 20, 180);
+    const before = await player(page);
+    await holdKey(page, 'KeyW', 25);
+    const after = await player(page);
+    expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(3);
+    expect(after.grounded).toBe(true);
+    expect(Math.abs(after.y - after.ground)).toBeLessThan(0.35);
+  });
+
+  test('running is faster than walking and crouching is slower', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    const measure = async (keys: string[]) => {
+      await teleport(page, HZ.x + 150, HZ.z + 20, 180);
+      for (const k of keys) await page.keyboard.down(k);
+      await frames(page, 6); // accelerate
+      const a = await player(page);
+      await frames(page, 15);
+      const b = await player(page);
+      for (const k of keys) await page.keyboard.up(k);
+      return { dist: Math.hypot(b.x - a.x, b.z - a.z), stance: b.stance };
+    };
+    const walk = await measure(['KeyW']);
+    const run = await measure(['ShiftLeft', 'KeyW']);
+    const crouch = await measure(['KeyC', 'KeyW']);
+    expect(run.dist).toBeGreaterThan(walk.dist * 1.4);
+    expect(crouch.dist).toBeLessThan(walk.dist * 0.8);
+    expect(crouch.stance).toBe('crouching');
+  });
+
+  test('jump leaves the ground and lands again', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    await teleport(page, HZ.x + 150, HZ.z + 20, 180);
+    await frames(page, 3);
+    const ground = await player(page);
+    await page.keyboard.press('Space');
+    await frames(page, 2);
+    const air = await player(page);
+    expect(air.y).toBeGreaterThan(ground.y + 0.2);
+    await frames(page, 20);
+    const landed = await player(page);
+    expect(landed.grounded).toBe(true);
+    expect(Math.abs(landed.y - landed.ground)).toBeLessThan(0.35);
+  });
+
+  test('cannot walk through the hangar wall', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // Hangar centre (54, 338), 44 m long along X; its closed back wall is at x ≈ 32.
+    // Approach the back wall from the west, walking east.
+    await teleport(page, 22, 338, 90);
+    await holdKey(page, 'KeyW', 40);
+    const p = await player(page);
+    expect(p.x).toBeLessThan(32.2);
+    expect(p.x).toBeGreaterThan(27); // actually moved up to the wall
+  });
+
+  test('cannot pass through the perimeter fence', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // East fence runs north-south at x = 230; approach from outside heading west.
+    await teleport(page, 236, HZ.z + 40, 270);
+    await holdKey(page, 'KeyW', 30);
+    const p = await player(page);
+    expect(p.x).toBeGreaterThan(230.1);
+    expect(p.x).toBeLessThan(231.5);
+  });
+
+  test('mouse look rotates the camera', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    const a = await page.evaluate(() => window.__shadowIsland!.camera());
+    await page.evaluate(() => window.__shadowIsland!.look(400, -120));
+    await frames(page, 3);
+    const b = await page.evaluate(() => window.__shadowIsland!.camera());
+    expect(Math.abs(b.yaw - a.yaw)).toBeGreaterThan(0.5);
+    expect(b.pitch).not.toBeCloseTo(a.pitch, 2);
+  });
+});
+
+test.describe('game flow & UI', () => {
+  test('escape pauses and resume continues', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pause-menu')).toBeVisible();
+    expect(await page.evaluate(() => window.__shadowIsland!.state)).toBe('paused');
+    await page.getByTestId('resume-button').click();
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.state)).toBe('playing');
+    await expect(page.getByTestId('pause-menu')).toBeHidden();
+  });
+
+  test('performance overlay toggles with the backquote key', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    const overlay = page.getByTestId('perf-overlay');
+    const initiallyVisible = await overlay.isVisible();
+    await page.keyboard.press('Backquote');
+    await frames(page, 2);
+    await expect(overlay).toBeVisible({ visible: !initiallyVisible });
+    await expect(page.getByTestId('hud')).toBeVisible();
+  });
+
+  test('door, intel pickup and objectives progress', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // Inside the fence → objective 1 complete.
+    await teleport(page, HZ.x + 60, HZ.z + 70, 0);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(1);
+
+    // Ops office at local (75, 56), door on its south face (z + 5).
+    await teleport(page, HZ.x + 75, HZ.z + 56 + 6.3, 0);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.interactionPrompt())).toBe('Open door');
+    await page.keyboard.press('KeyE');
+    await frames(page, 4);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.interactionPrompt())).toBe('Close door');
+    // Walk through the open doorway.
+    await holdKey(page, 'KeyW', 20);
+    const inside = await player(page);
+    expect(inside.z).toBeLessThan(HZ.z + 56 + 4.5);
+
+    // Desk with the manifest at local (5.9, -3.55) relative to the office.
+    await teleport(page, HZ.x + 75 + 5.9, HZ.z + 56 - 2.2, 0);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.interactionPrompt())).toBe('Take flight manifest');
+    await page.keyboard.press('KeyE');
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.inventory())).toContain('flight-manifest');
+    expect((await page.evaluate(() => window.__shadowIsland!.objectives())).index).toBe(2);
+
+    // Exfiltration point beyond the north gate.
+    await teleport(page, HZ.x - 10, HZ.z - 116, 0);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().complete)).toBe(true);
+    await expect(page.getByTestId('result-screen')).toBeVisible();
+  });
+});
+
+test.describe('enemy AI', () => {
+  test('guards patrol their routes', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page, true);
+    await teleport(page, HZ.x + 150, HZ.z + 160, 0); // far away, out of sight
+    const a = await page.evaluate(() => window.__shadowIsland!.guards());
+    await frames(page, 40);
+    const b = await page.evaluate(() => window.__shadowIsland!.guards());
+    const moved = a.filter((g, i) => Math.hypot(g.x - b[i]!.x, g.z - b[i]!.z) > 1);
+    expect(moved.length).toBeGreaterThanOrEqual(3);
+    expect(b.every((g) => g.state === 'patrol')).toBe(true);
+  });
+
+  test('a guard spots the player standing in plain sight', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page, true);
+    // Stationary south-gate guard at local (-2, 80) facing south; stand 7 m in front.
+    await teleport(page, HZ.x - 2, HZ.z + 87, 0);
+    await expect
+      .poll(async () => (await page.evaluate(() => window.__shadowIsland!.guards())).find((g) => g.id === 'g-south-gate')!.state, {
+        timeout: 90_000,
+      })
+      .not.toBe('patrol');
+    await frames(page, 30);
+    const phase = await page.evaluate(() => window.__shadowIsland!.alertPhase());
+    expect(['alert', 'evasion', 'caution']).toContain(phase);
+  });
+});

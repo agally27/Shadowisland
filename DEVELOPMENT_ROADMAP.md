@@ -1,0 +1,89 @@
+# Development Roadmap
+
+Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planned
+
+## v0.1: Foundation (this build)
+
+### Phase 1: Project foundation ✅
+- ✅ Vite 8 + strict TypeScript 5.9, modular source tree, centralised config
+- ✅ WebGL 2 renderer pipeline (ACES, sRGB, PCF shadows, quality-tiered post FX)
+- ✅ Application lifecycle and state machine, loading screen with real progress, error screen
+- ✅ Playwright e2e suite, Vercel config, documentation
+
+### Phase 2: World foundation ✅ / 🟡
+- ✅ Configurable procedural island: coastline, hills, four mountain ranges, eight zone pads, road network
+- ✅ Chunked terrain with 3 LODs, budgeted streaming, eviction and merged far blocks
+- ✅ Snow, rock, road, pad and shore surface painting; tri-planar rock on slopes
+- ✅ Instanced boreal forest and boulders with wind sway and per-cell LOD and culling
+- ✅ Arctic sea with sea ice
+- 🟡 Military installation: hangar, control tower, barracks, enterable ops office, watchtowers, fences, containers, fuel tanks, helipads, helicopters, lamps and more. Procedural geometry is the placeholder art.
+- 🟡 Landmark silhouettes for the Submarine Docks and the Radar Station
+- ✅ Atmosphere: sky dome, fog, GPU snowfall, wind, four time-of-day and three weather presets, IBL
+
+### Phase 3: Player ✅ / 🟡
+- ✅ Rapier kinematic character: walk, run, crouch (with headroom check), jump, steps, slopes
+- ✅ Third-person orbit camera with collision, shoulder offset, stance-dependent framing
+- ✅ Pointer lock, drag-look fallback, configurable sensitivity, invert Y and FOV
+- 🟡 Procedural skinned soldier with procedural animation (placeholder for an authored rig)
+
+### Phase 4: Initial AI ✅ / 🟡
+- ✅ Guard patrols (loop, ping-pong, stationary) with waypoint scanning
+- ✅ Guard FSM: patrol, suspicious, investigating, alert, searching, returning
+- ✅ Vision (cone + peripheral + line-of-sight raycasts) and hearing (noise radius) sensors
+- ✅ Searchlights and security cameras with detection and alarms
+- ✅ Compound alert phases (alert, evasion, caution) and capture leading to checkpoint restart
+- 🟡 Steering is straight-line with stuck detection; there is no navmesh yet
+
+### Phase 5: Optimisation ✅ (first pass)
+- ✅ Static batching (Heliport about 2,765 meshes to about 37 draw calls)
+- ✅ Skinned character merge (about 31 to about 6 draw calls per soldier)
+- ✅ Far-terrain block merging (about 134 to about 44 visible terrain draws)
+- ✅ Performance overlay with renderer and system counters
+- 🟡 Profiling on real GPUs. The automated environment only has software rendering; see "Next".
+
+## Next: v0.2 Vertical-slice quality
+
+1. **Real-hardware performance pass.** Profile on mid-range and high-end GPUs. Tune shadow distance and cascades, vegetation density per quality, and LOD distances. Add per-instance tree LOD (impostors or billboards beyond about 300 m) and move vegetation cell building to a Web Worker.
+2. **Authored character.** A rigged GLB operative and guard with idle, walk, run, crouch and alert clips through `AnimationMixer` behind `CharacterAnimator`, plus foot IK on slopes.
+3. **Authored art pass for the Heliport.** Replace prefabs through `assets/manifest.ts`: KTX2 textures, Draco or Meshopt geometry, LODs and baked AO.
+4. **Navigation.** A navmesh for the playable section (for example recast-navigation-js) so guards path around buildings; also door use and cover-aware search patterns.
+5. **Stealth mechanics.** A light and shadow visibility term from the light pools and searchlights, hiding spots, distraction (throwing objects), footprints in snow, and a radar or soliton-style minimap (original design).
+6. **Fixed-step simulation** with interpolation, ready for dynamic props.
+7. **Checkpoint persistence** to localStorage and a "Continue" option in the main menu.
+8. **Settings:** key rebinding UI built on `InputBindings`, and a gamepad.
+
+## v0.3: Expanding the island
+
+1. **Streaming zones.** Load and unload `ZoneContentProvider`s by distance in `ZoneManager`. Use per-zone collision sections instead of a single `PLAYABLE_SECTION`, and stream heightfield collision in tiles.
+2. **Main Military Hangar** (playable): interior hangar floor, vehicles, motor pool.
+3. **Northern Perimeter & Forest:** outposts, patrol tracks, dense cover gameplay.
+4. **Submarine Docks:** quays, cranes, pens and water edges, promoted from landmark.
+5. **Communications & Radar Station:** switchback road and rooftop routes, promoted from landmark.
+6. **Tunnel network:** use the `tunnel` road kind for portals and terrain holes, linking the hangar, the underground facility and research.
+
+## v0.4: Interiors & narrative
+
+1. **Underground Facility:** an interior streaming cell system using portals and occlusion.
+2. **Prison Complex** and **Weapons Research Facility.**
+3. **Mission scripting:** multi-sector missions, codec-style radio briefings (original), cutscene camera rails and environmental storytelling documents.
+4. **Inventory expansion:** equipment, keycards, a gadget framework.
+
+## Rendering & platform
+
+- ⬜ **WebGPU.** Port the custom GLSL (sky dome, snowfall, searchlight beam, terrain and tree `onBeforeCompile` patches, ocean normal blend) to TSL node materials. Then enable `WebGPURenderer` behind the existing `RenderPipeline.backend` switch, with a WebGL 2 fallback.
+- ⬜ Continuous day/night cycle that interpolates the existing presets, plus dynamic weather transitions.
+- ⬜ Cascaded or virtual shadow maps for long low-sun shadows.
+- ⬜ Volumetric fog and light shafts (froxel or raymarched) on Ultra.
+- ⬜ Snow deformation trails (render-target height map) and accumulation on props.
+- ⬜ Stream the Rapier `.wasm` as a file (non-compat package with a Vite WASM plugin) to cut the JS chunk by about 1.7 MB.
+
+## Audio
+
+- ⬜ Authored ambience beds, positional audio for guards, searchlight motors and generators.
+- ⬜ Dynamic music system reacting to the alert phase.
+
+## Quality & tooling
+
+- ⬜ GPU CI runner for visual regression screenshots and frame-time budgets.
+- ⬜ Unit tests for terrain sampling, mission logic and the AI state machine (e.g. Vitest), to complement e2e.
+- ⬜ In-game level-editing overlay that writes layout config (structure placement, patrol routes).

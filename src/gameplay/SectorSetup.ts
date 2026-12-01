@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import type { PhysicsWorld } from '../core/PhysicsWorld';
+import type { EventBus } from '../core/EventBus';
+import type { GameEvents } from '../core/GameEvents';
+import type { MaterialLibrary } from '../rendering/MaterialLibrary';
+import type { QualityPreset } from '../config/quality';
+import type { World } from '../world/World';
+import type { AISystem } from '../ai/AISystem';
+import type { InteractionSystem, Interactable } from './InteractionSystem';
+import type { Inventory } from './Inventory';
+import { HELIPORT_CAMERAS, HELIPORT_GUARDS, HELIPORT_SEARCHLIGHTS } from '../config/world/heliportLayout';
+import { createSoldier } from '../characters/ProceduralSoldier';
+import { Guard } from '../ai/Guard';
+import { Searchlight } from '../ai/Searchlight';
+import { SecurityCamera } from '../ai/SecurityCamera';
+import { DoorController } from './DoorController';
+
+export interface SectorDeps {
+  scene: THREE.Scene;
+  physics: PhysicsWorld;
+  materials: MaterialLibrary;
+  quality: QualityPreset;
+  world: World;
+  ai: AISystem;
+  interactions: InteractionSystem;
+  inventory: Inventory;
+  events: EventBus<GameEvents>;
+  playerPosition: () => THREE.Vector3;
+}
+
+/** Intel document pickup on the ops-office desk. */
+class IntelPickup implements Interactable {
+  readonly id = 'intel:flight-manifest';
+  readonly position: THREE.Vector3;
+  enabled = true;
+  range = 1.9;
+  readonly mesh: THREE.Group;
+  private t = 0;
+
+  constructor(anchor: THREE.Object3D, materials: MaterialLibrary, private readonly inventory: Inventory) {
+    this.position = anchor.getWorldPosition(new THREE.Vector3());
+    this.mesh = new THREE.Group();
+    const folder = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.24), materials.get('paper'));
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.027, 0.04), materials.get('redBeacon'));
+    stripe.position.z = -0.07;
+    this.mesh.add(folder, stripe);
+    this.mesh.position.copy(this.position);
+    this.mesh.rotation.y = 0.3;
+    this.mesh.userData['dynamic'] = true;
+  }
+
+  prompt(): string {
+    return 'Take flight manifest';
+  }
+
+  interact(): void {
+    this.inventory.add({
+      id: 'flight-manifest',
+      name: 'Flight Manifest',
+      description: 'Garrison night-flight schedule. Routes to the radar station and main hangar.',
+    });
+    this.setTaken(true);
+  }
+
+  setTaken(taken: boolean): void {
+    this.enabled = !taken;
+    this.mesh.visible = !taken;
+  }
+
+  update(dt: number): void {
+    this.t += dt;
+    this.mesh.position.y = this.position.y + 0.02 + Math.sin(this.t * 2) * 0.004;
+  }
+}
+
+/**
+ * Instantiates the dynamic gameplay content of the Heliport sector from
+ * config: guards, searchlights, cameras, doors and the mission pickup.
+ */
+export class HeliportSector {
+  readonly doors: DoorController[] = [];
+  intel: IntelPickup | null = null;
+
+  constructor(deps: SectorDeps) {
+    const { scene, physics, materials, world, ai, quality } = deps;
+    const zone = world.playableZone;
+    const origin = new THREE.Vector2(zone.x, zone.z);
+
+    for (const placement of HELIPORT_GUARDS) {
+      const visual = createSoldier(materials, 'guard');
+      scene.add(visual.root);
+      ai.guards.push(new Guard(placement, origin, visual, physics, ai.sharedController, world.groundHeight));
+    }
+
+    for (const cfg of HELIPORT_SEARCHLIGHTS) {
+      const mount = world.structures.get(cfg.towerId)?.anchors['searchlight'];
+      if (!mount) {
+        console.warn(`[Sector] searchlight ${cfg.id}: tower ${cfg.towerId} not found`);
+        continue;
+      }
+      ai.searchlights.push(new Searchlight(cfg, mount, materials, physics, quality.dynamicSpotLights, scene));
+    }
+
+    for (const cfg of HELIPORT_CAMERAS) {
+      const cam = new SecurityCamera(cfg, origin, world.groundHeight(zone.x + cfg.x, zone.z + cfg.z), materials, physics);
+      scene.add(cam.root);
+      ai.cameras.push(cam);
+    }
+
+    for (const structure of world.structures.values()) {
+      for (const door of structure.doors) {
+        const ctrl = new DoorController(
+          door,
+          physics,
+          (center) => deps.playerPosition().distanceTo(center) < 0.95 || ai.guards.some((g) => g.position.distanceTo(center) < 0.95),
+          () => deps.events.emit('mission:message', { text: 'Something is blocking the door.', tone: 'warning' }),
+        );
+        this.doors.push(ctrl);
+        deps.interactions.register(ctrl);
+      }
+    }
+
+    const office = world.structures.get('ops-office');
+    const intelAnchor = office?.anchors['intel'];
+    if (intelAnchor) {
+      this.intel = new IntelPickup(intelAnchor, materials, deps.inventory);
+      scene.add(this.intel.mesh);
+      deps.interactions.register(this.intel);
+    }
+    const lightAnchor = office?.anchors['interiorLight'];
+    if (lightAnchor && quality.dynamicSpotLights) {
+      const light = new THREE.PointLight(0xffd8a8, 6, 14, 2);
+      lightAnchor.add(light);
+    }
+  }
+
+  /** Ids of consumed one-shot interactables (for checkpoints). */
+  consumed(): string[] {
+    return this.intel && !this.intel.enabled ? [this.intel.id] : [];
+  }
+
+  restore(consumed: readonly string[]): void {
+    this.intel?.setTaken(consumed.includes('intel:flight-manifest'));
+    for (const d of this.doors) d.setOpen(false);
+  }
+
+  update(dt: number): void {
+    for (const d of this.doors) d.update(dt);
+    this.intel?.update(dt);
+  }
+}
