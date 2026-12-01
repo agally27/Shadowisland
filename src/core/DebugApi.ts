@@ -22,13 +22,15 @@ export interface ShadowIslandDebugApi {
   alertPhase(): string;
   objectives(): { index: number; complete: boolean };
   inventory(): string[];
-  renderInfo(): { calls: number; triangles: number; fps: number; frameMs: number };
+  renderInfo(): { calls: number; triangles: number; fps: number; frameMs: number; simMs: number };
   structures(): string[];
   assetErrors(): string[];
   /** Visible renderable count per world subsystem (profiling aid). */
   sceneStats(): Record<string, number>;
   /** Enable/disable hostile AI (deterministic automated tests). */
   setAIEnabled(on: boolean): void;
+  /** Diagnostics: skip rendering (measures simulation CPU in isolation). */
+  setRenderEnabled(on: boolean): void;
   interactionPrompt(): string | null;
   searchlights(): Array<{ id: string; lamp: number[]; dir: number[]; tracking: boolean }>;
 }
@@ -60,6 +62,7 @@ export function installDebugApi(game: Game): void {
     camera: () => ({ ...game.camera.position, yaw: game.tpCamera.yaw, pitch: game.tpCamera.pitch }),
     teleport: (x, z, facingDeg = 0) => {
       const facing = -THREE.MathUtils.degToRad(facingDeg);
+      game.world.ensureCollision(x, z);
       game.player.teleport(new THREE.Vector3(x, game.world.groundHeight(x, z) + 0.1, z), facing);
       game.tpCamera.snapBehind(facing);
     },
@@ -80,9 +83,13 @@ export function installDebugApi(game: Game): void {
       triangles: game.perf.latest.triangles,
       fps: game.perf.latest.fps,
       frameMs: game.perf.latest.frameMs,
+      simMs: game.simMsAvg,
     }),
     structures: () => [...game.world.structures.keys()],
     assetErrors: () => [...game.assets.errors],
+    setRenderEnabled: (on) => {
+      game.renderEnabled = on;
+    },
     setAIEnabled: (on) => {
       game.ai.enabled = on;
     },

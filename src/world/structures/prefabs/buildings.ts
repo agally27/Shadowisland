@@ -79,8 +79,8 @@ export const buildHangar: PrefabBuilder = (ctx, p) => {
   k.box(doorW + 4, 0.5, 0.6, 0, doorH, -L / 2 - 0.55, m.get('metalDark'));
   // Interior gloom + a work lamp so the open door reads as a real space.
   k.box(w * 0.9, 0.05, L * 0.95, 0, 0.0, 0, m.get('interiorFloor'), { cast: false });
-  k.box(3, 2.2, 1.4, -r * 0.5, 0, 4, m.get('metalYellow'), { collide: true });
-  k.box(1.2, 1.1, 2.5, r * 0.45, 0, -2, m.get('wood'), { collide: true });
+  k.box(3, 2.2, 1.4, -r * 0.5, 0, 4, m.get('furnitureMetal'), { collide: true });
+  k.box(1.2, 1.1, 2.5, r * 0.45, 0, -2, m.get('furniture'), { collide: true });
   const lamp = k.box(0.6, 0.15, 6, 0, h * 0.82, -L * 0.2, m.get('lampBulb'), { cast: false });
   lamp.castShadow = false;
 
@@ -179,13 +179,13 @@ export const buildBarracks: PrefabBuilder = (ctx, p) => {
     // Furniture.
     const deskX = w * 0.3;
     const deskZ = -d / 2 + 1.4;
-    k.box(2.2, 0.06, 1.0, deskX, floorY + 0.76, deskZ, m.get('wood'), { collide: false });
-    k.box(2.2, 0.76, 0.05, deskX, floorY, deskZ - 0.45, m.get('metalDark'));
+    k.box(2.2, 0.06, 1.0, deskX, floorY + 0.76, deskZ, m.get('furniture'), { collide: false });
+    k.box(2.2, 0.76, 0.05, deskX, floorY, deskZ - 0.45, m.get('furnitureMetal'));
     k.collider('box', 1.1, 0.4, 0.5, deskX, floorY + 0.4, deskZ);
     k.box(0.5, 0.35, 0.04, deskX - 0.5, floorY + 0.82, deskZ - 0.25, m.get('windowLit'), { cast: false }); // monitor
-    k.box(0.55, 1.0, 0.5, deskX - 1.6, floorY, deskZ + 0.6, m.get('metalPainted'), { collide: true }); // chair-ish cabinet
-    for (let i = 0; i < 3; i++) k.box(1.0, 1.9, 0.45, -w * 0.3 + i * 1.1, floorY, -d / 2 + t + 0.25, m.get('metalPainted'), { collide: true });
-    k.box(1.6, 0.8, 0.9, -w * 0.15, floorY, d * 0.15, m.get('wood'), { collide: true }); // map table
+    k.box(0.55, 1.0, 0.5, deskX - 1.6, floorY, deskZ + 0.6, m.get('furnitureMetal'), { collide: true }); // cabinet
+    for (let i = 0; i < 3; i++) k.box(1.0, 1.9, 0.45, -w * 0.3 + i * 1.1, floorY, -d / 2 + t + 0.25, m.get('furnitureMetal'), { collide: true });
+    k.box(1.6, 0.8, 0.9, -w * 0.15, floorY, d * 0.15, m.get('furniture'), { collide: true }); // map table
     k.box(1.4, 0.02, 0.8, -w * 0.15, floorY + 0.8, d * 0.15, m.get('paper'), { cast: false });
     // Ceiling light panels (emissive, bloom does the rest).
     k.box(1.2, 0.04, 0.5, -w * 0.2, floorY + wallH - 0.1, 0, m.get('lampBulb'), { cast: false });

@@ -4,6 +4,7 @@ import { buildBarracks, buildControlTower, buildGuardBooth, buildHangar, buildPe
 import { buildCommsMast, buildCrane, buildFence, buildGenerator, buildJerseyBarrier, buildLampPost, buildRadome, buildWatchtower } from './military';
 import { buildBarrelGroup, buildContainer, buildCrateStack, buildFuelTank, buildHelipad } from './props';
 import { buildHelicopter, buildSubmarine } from './vehicles';
+import { buildFloodMast, buildHeadquarters, buildHelipadLarge, buildSatDish, buildSecurityGate, buildTruck, buildVehicleGarage } from './installation';
 import type { AssetId } from '../../../assets/manifest';
 
 /** Registry: structure type → procedural builder (+ optional authored asset id). */
@@ -28,4 +29,11 @@ export const PREFAB_REGISTRY: Record<StructureType, { build: PrefabBuilder; asse
   crane: { build: buildCrane },
   penHall: { build: buildPenHall },
   submarine: { build: buildSubmarine },
+  truck: { build: buildTruck, assetId: 'prop.truck' },
+  securityGate: { build: buildSecurityGate },
+  floodMast: { build: buildFloodMast },
+  headquarters: { build: buildHeadquarters, assetId: 'structure.headquarters' },
+  vehicleGarage: { build: buildVehicleGarage, assetId: 'structure.garage' },
+  helipadLarge: { build: buildHelipadLarge },
+  satDish: { build: buildSatDish },
 };

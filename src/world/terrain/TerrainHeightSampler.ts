@@ -12,28 +12,62 @@ export interface SurfaceInfo {
   padWeight: number;
 }
 
-interface PreparedRoad {
+/** A road after spline smoothing and vertical grading (cut & fill). */
+export interface PreparedRoad {
   config: RoadConfig;
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
   halfWidth: number;
   shoulder: number;
+  /** Dense centre-line points [x, z] and graded heights. */
+  xs: Float32Array;
+  zs: Float32Array;
+  hs: Float32Array;
+}
+
+const ROAD_GRID = 64;
+const ROAD_STEP = 6;
+const MAX_ROAD_GRADE = 0.11;
+
+/** Uniform Catmull-Rom subdivision of a polyline (winding, smooth roads). */
+function splineSubdivide(points: ReadonlyArray<readonly [number, number]>, step: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  const n = points.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)]!;
+    const p1 = points[i]!;
+    const p2 = points[i + 1]!;
+    const p3 = points[Math.min(n - 1, i + 2)]!;
+    const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const steps = Math.max(1, Math.ceil(len / step));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) =>
+        0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  const last = points[n - 1]!;
+  out.push([last[0], last[1]]);
+  return out;
 }
 
 /**
  * Deterministic procedural height function for the entire island.
  *
- * This is the single source of truth for ground height: render meshes,
- * the physics heightfield, vegetation scattering, AI and structure placement
- * all sample it, so they always agree. Replacing it with an authored
- * heightmap only requires implementing `heightAt` from image data.
+ * Single source of truth for ground height: render meshes, physics tiles,
+ * vegetation, structures, AI and camera all sample it, so they always agree.
+ * Layers: domain-warped coastline (with cliff and beach stretches, rocky
+ * shore detail and offshore sea stacks) → base plateau + hills → ridged
+ * mountain ranges → carved valleys → zone pads → graded roads → snow drifts.
+ * Replacing it with an authored heightmap only requires implementing `sample`.
  */
 export class TerrainHeightSampler {
   private readonly noise: SimplexNoise2D;
   private readonly warp: SimplexNoise2D;
-  private readonly roads: PreparedRoad[];
+  private readonly detail: SimplexNoise2D;
+  readonly roads: PreparedRoad[];
+  private readonly roadGrid = new Map<string, Array<{ road: number; seg: number }>>();
   private readonly pads: readonly ZoneConfig[];
 
   constructor(
@@ -43,56 +77,139 @@ export class TerrainHeightSampler {
   ) {
     this.noise = new SimplexNoise2D(island.seed);
     this.warp = new SimplexNoise2D(island.seed + 101);
+    this.detail = new SimplexNoise2D(island.seed + 202);
     this.pads = zones.filter((z) => z.padRadius > 0);
-    this.roads = roads.map((r) => {
-      const halfWidth = r.width / 2;
-      const shoulder = r.width * 0.9 + 4;
-      const pad = halfWidth + shoulder;
-      const xs = r.points.map((p) => p[0]);
-      const zs = r.points.map((p) => p[1]);
-      return {
-        config: r,
-        halfWidth,
-        shoulder,
-        minX: Math.min(...xs) - pad,
-        maxX: Math.max(...xs) + pad,
-        minZ: Math.min(...zs) - pad,
-        maxZ: Math.max(...zs) + pad,
-      };
-    });
+    this.roads = roads.map((r, ri) => this.prepareRoad(r, ri));
   }
 
+  // ------------------------------------------------------------------ roads
+  private prepareRoad(r: RoadConfig, index: number): PreparedRoad {
+    const pts = splineSubdivide(r.points, ROAD_STEP);
+    const n = pts.length;
+    const xs = new Float32Array(n);
+    const zs = new Float32Array(n);
+    let hs = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      xs[i] = pts[i]![0];
+      zs[i] = pts[i]![1];
+      hs[i] = Math.max(this.island.seaLevel + 1.2, this.padBlend(xs[i]!, zs[i]!, this.naturalHeight(xs[i]!, zs[i]!, false)).h);
+    }
+    // Smooth the longitudinal profile (cut through bumps, fill dips)...
+    for (let pass = 0; pass < 3; pass++) {
+      const next = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        let cnt = 0;
+        for (let k = -4; k <= 4; k++) {
+          const j = Math.min(n - 1, Math.max(0, i + k));
+          sum += hs[j]!;
+          cnt++;
+        }
+        next[i] = sum / cnt;
+      }
+      hs = next;
+    }
+    // ...then keep endpoints on their pads and limit the grade both ways.
+    for (let i = 1; i < n; i++) {
+      const d = Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!) * MAX_ROAD_GRADE;
+      hs[i] = Math.min(Math.max(hs[i]!, hs[i - 1]! - d), hs[i - 1]! + d);
+    }
+    for (let i = n - 2; i >= 0; i--) {
+      const d = Math.hypot(xs[i + 1]! - xs[i]!, zs[i + 1]! - zs[i]!) * MAX_ROAD_GRADE;
+      hs[i] = Math.min(Math.max(hs[i]!, hs[i + 1]! - d), hs[i + 1]! + d);
+    }
+    const halfWidth = r.width / 2;
+    const shoulder = r.width * 0.8 + 5;
+    const reach = halfWidth + shoulder;
+    // Spatial hash of segments for fast proximity queries.
+    for (let i = 0; i < n - 1; i++) {
+      const minX = Math.floor((Math.min(xs[i]!, xs[i + 1]!) - reach) / ROAD_GRID);
+      const maxX = Math.floor((Math.max(xs[i]!, xs[i + 1]!) + reach) / ROAD_GRID);
+      const minZ = Math.floor((Math.min(zs[i]!, zs[i + 1]!) - reach) / ROAD_GRID);
+      const maxZ = Math.floor((Math.max(zs[i]!, zs[i + 1]!) + reach) / ROAD_GRID);
+      for (let gx = minX; gx <= maxX; gx++) {
+        for (let gz = minZ; gz <= maxZ; gz++) {
+          const key = `${gx},${gz}`;
+          let list = this.roadGrid.get(key);
+          if (!list) {
+            list = [];
+            this.roadGrid.set(key, list);
+          }
+          list.push({ road: index, seg: i });
+        }
+      }
+    }
+    return { config: r, halfWidth, shoulder, xs, zs, hs };
+  }
+
+  // ------------------------------------------------------------- landforms
   /** 0 at sea, 1 inland. Coastline is domain-warped for irregular bays and headlands. */
   landMask(x: number, z: number): number {
     const I = this.island;
-    const wx = x + this.warp.fbm(x * 0.0016, z * 0.0016, 3) * 160;
-    const wz = z + this.warp.fbm(x * 0.0016 + 40, z * 0.0016 - 17, 3) * 160;
+    const wx = x + this.warp.fbm(x * 0.0016, z * 0.0016, 3) * 170;
+    const wz = z + this.warp.fbm(x * 0.0016 + 40, z * 0.0016 - 17, 3) * 170;
     const r = Math.hypot(wx, wz) / I.coastRadius;
     const d = r + this.noise.fbm(x * 0.0021, z * 0.0021, 4) * I.coastNoise;
     return smoothstep(1.02, 0.8, d);
+  }
+
+  /** 0 = beach coast, 1 = cliff coast (varies along the shoreline). */
+  private cliffFactor(x: number, z: number): number {
+    const c = this.island.coast;
+    const n = this.detail.fbm(x * 0.0035 + 11, z * 0.0035 - 7, 2);
+    return smoothstep(0.5 - c.cliffiness, 0.75 - c.cliffiness, n * 0.5 + 0.5);
   }
 
   /** Natural terrain without zone pads or roads. `detail` adds small snow drifts. */
   naturalHeight(x: number, z: number, detail = true): number {
     const I = this.island;
     const land = this.landMask(x, z);
-    if (land <= 0) return I.seaFloor;
     const n = this.noise;
-    let h = I.landBaseHeight + n.fbm(x * 0.0011, z * 0.0011, 3) * 10;
+    // Offshore sea stacks and skerries (only in shallow water near the coast).
+    const offshore = land < 0.35 ? smoothstep(0, 0.12, land) * (1 - smoothstep(0.2, 0.35, land)) : 0;
+    let stacks = 0;
+    if (offshore > 0) {
+      const s = this.detail.noise(x * 0.018, z * 0.018) * 0.5 + 0.5;
+      const t = I.seaStacks.threshold;
+      if (s > t) stacks = Math.pow((s - t) / (1 - t), 1.6) * I.seaStacks.height * offshore;
+    }
+    if (land <= 0) return I.seaFloor + stacks;
+
+    let h = I.landBaseHeight + n.fbm(x * 0.0011, z * 0.0011, 3) * 12;
     h += n.fbm(x * I.hillScale, z * I.hillScale, 5) * I.hillHeight;
+    // Ridged mountains with domain warping for natural, branching ridgelines.
+    const mx = x + this.warp.noise(x * 0.004, z * 0.004) * 60;
+    const mz = z + this.warp.noise(x * 0.004 + 9, z * 0.004 + 3) * 60;
     for (const m of I.mountains) {
       const dx = (x - m.x) / (m.stretchX ?? 1);
       const dz = (z - m.z) / (m.stretchZ ?? 1);
       const dist = Math.hypot(dx, dz) / m.radius;
       if (dist >= 1) continue;
       const t = 1 - dist;
-      const mask = Math.pow(t * t * (3 - 2 * t), 1.3);
-      const ridge = n.ridged(x * 0.0032 + m.x, z * 0.0032 + m.z, 6);
-      h += mask * m.height * (0.45 + 0.75 * ridge);
+      const mask = Math.pow(t * t * (3 - 2 * t), 1.25);
+      const ridge = n.ridged(mx * 0.0034 + m.x, mz * 0.0034 + m.z, 6);
+      // Crags: mid-frequency ridged detail, strongest high on the massif.
+      const crag = this.detail.ridged(x * 0.021 + m.z, z * 0.021 - m.x, 3);
+      h += mask * m.height * (0.3 + 0.9 * ridge) + mask * mask * Math.min(28, m.height * 0.09) * crag;
     }
+    // Carved valleys: meandering lines where a low-frequency noise crosses zero.
+    const V = I.valleys;
+    const vn = this.warp.fbm(x * V.scale + 3.1, z * V.scale - 1.7, 2);
+    const valley = 1 - smoothstep(0, V.width, Math.abs(vn));
+    // Valleys never dip below a few metres inland (no stray sea-level ponds);
+    // where they reach the coast they open into fjord-like inlets.
+    const carved = h - valley * V.depth * smoothstep(0.55, 0.9, land);
+    h = land > 0.9 ? Math.max(carved, Math.min(h, 3.5)) : carved;
     if (detail) h += n.fbm(x * 0.045, z * 0.045, 3) * I.detailHeight;
-    // Blend land into sea floor across the coastal shelf.
-    return I.seaFloor + (h - I.seaFloor) * land;
+
+    // Coast: blend to the sea floor; cliff stretches use a much sharper band.
+    const cliff = this.cliffFactor(x, z);
+    const sharp = smoothstep(0.42, 0.42 + I.coast.cliffSharpness, land);
+    const blend = land + (sharp - land) * cliff;
+    // Rocky, broken shoreline detail.
+    const shore = land * (1 - land) * 4;
+    h += this.detail.ridged(x * 0.03, z * 0.03, 3) * I.coast.rockiness * shore * (0.4 + cliff);
+    return I.seaFloor + (h - I.seaFloor) * blend + stacks;
   }
 
   private padBlend(x: number, z: number, h: number): { h: number; w: number } {
@@ -111,34 +228,25 @@ export class TerrainHeightSampler {
     return { h, w: wMax };
   }
 
-  /** Returns road weight [0,1] and the road's centre-line height at the nearest point. */
-  roadInfluence(x: number, z: number): { w: number; centerH: number } {
+  /** Road weight [0,1] and graded centre-line height at the nearest point. */
+  roadInfluence(x: number, z: number): { w: number; centerH: number; dist: number } {
+    const cell = this.roadGrid.get(`${Math.floor(x / ROAD_GRID)},${Math.floor(z / ROAD_GRID)}`);
+    if (!cell) return { w: 0, centerH: 0, dist: Infinity };
     let best = 0;
     let centerH = 0;
-    for (const r of this.roads) {
-      if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
-      const pts = r.config.points;
-      let bestD2 = Infinity;
-      let cx = 0;
-      let cz = 0;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i]!;
-        const b = pts[i + 1]!;
-        const c = closestOnSegment(x, z, a[0], a[1], b[0], b[1]);
-        if (c.dist2 < bestD2) {
-          bestD2 = c.dist2;
-          cx = c.x;
-          cz = c.z;
-        }
-      }
-      const d = Math.sqrt(bestD2);
+    let bestDist = Infinity;
+    for (const { road, seg } of cell) {
+      const r = this.roads[road]!;
+      const c = closestOnSegment(x, z, r.xs[seg]!, r.zs[seg]!, r.xs[seg + 1]!, r.zs[seg + 1]!);
+      const d = Math.sqrt(c.dist2);
       const w = 1 - smoothstep(r.halfWidth, r.halfWidth + r.shoulder, d);
-      if (w > best) {
+      if (w > best || (w === best && d < bestDist)) {
         best = w;
-        centerH = this.padBlend(cx, cz, this.naturalHeight(cx, cz, false)).h;
+        bestDist = d;
+        centerH = r.hs[seg]! + (r.hs[seg + 1]! - r.hs[seg]!) * c.t;
       }
     }
-    return { w: best, centerH };
+    return { w: best, centerH, dist: bestDist };
   }
 
   /** Final ground height at world (x, z). */
@@ -153,7 +261,6 @@ export class TerrainHeightSampler {
     let h = pad.h;
     const road = this.roadInfluence(x, z);
     if (road.w > 0) h += (road.centerH - h) * road.w;
-    // Snow drift detail, suppressed on built surfaces.
     const flat = Math.max(pad.w, road.w);
     const land = this.landMask(x, z);
     h += this.noise.fbm(x * 0.045, z * 0.045, 3) * this.island.detailHeight * (1 - flat) * land;

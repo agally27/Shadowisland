@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { TerrainHeightSampler } from '../terrain/TerrainHeightSampler';
 import type { PhysicsWorld } from '../../core/PhysicsWorld';
 import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
-import { createPineGeometry, createRockGeometry } from './TreeFactory';
+import { createPineGeometry, createRockGeometry, getBranchTexture, type PineGeometry } from './TreeFactory';
 import { hash2, SeededRandom } from '../../utils/random';
 import { smoothstep } from '../../utils/math';
 
@@ -17,9 +17,20 @@ interface Cell {
   cz: number;
   built: boolean;
   group: THREE.Group | null;
-  high: THREE.InstancedMesh[];
+  /** Far LOD, one InstancedMesh per variant (all trees of the cell). */
   low: THREE.InstancedMesh[];
-  showingHigh: boolean;
+  /** Per variant: original instance matrices and whether each is currently promoted to high LOD. */
+  trees: Array<{ matrices: THREE.Matrix4[]; promoted: Uint8Array }>;
+}
+
+/** Max simultaneously promoted (full-detail) trees per variant. */
+const HIGH_CAPACITY = 2400;
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Deterministic per-tree brightness variation (same for both LODs). */
+function treeTint(x: number, z: number, out: THREE.Color): THREE.Color {
+  const v = hash2(Math.round(x), Math.round(z), 5);
+  return out.setRGB(0.82 + v * 0.3, 0.85 + v * 0.25, 0.85 + v * 0.22);
 }
 
 export interface VegetationBounds {
@@ -38,12 +49,20 @@ export interface VegetationBounds {
 export class VegetationSystem {
   readonly group = new THREE.Group();
   private readonly cells: Cell[] = [];
-  private readonly treeGeo: { high: THREE.BufferGeometry[]; low: THREE.BufferGeometry[] };
+  private readonly treeGeo: { high: PineGeometry[]; low: PineGeometry[] };
+  private readonly cardMaterial: THREE.MeshStandardMaterial;
+  private readonly cardDepth: THREE.MeshDepthMaterial;
   private readonly rockGeo: THREE.BufferGeometry;
   private readonly treeMaterial: THREE.MeshStandardMaterial;
   private readonly windUniforms = { uTime: { value: 0 }, uWind: { value: 0.5 } };
   private drawDistance = 900;
   private highDistance = 150;
+  /** Full-detail trees near the viewer, shared across cells (core + cards per variant). */
+  private readonly near: Array<{ core: THREE.InstancedMesh; cards: THREE.InstancedMesh }> = [];
+  private readonly lastNearOrigin = new THREE.Vector2(Infinity, Infinity);
+  private readonly promotedCells = new Set<Cell>();
+  nearTreeCount = 0;
+  private readonly tint = new THREE.Color();
   treeCount = 0;
   colliderCount = 0;
   /** Positions of trees near gameplay, used by AI/perception for cover queries later. */
@@ -66,8 +85,15 @@ export class VegetationSystem {
     this.rockGeo = createRockGeometry(seed + 3);
     this.treeMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
     this.treeMaterial.name = 'pine';
+    const branch = getBranchTexture();
+    this.cardMaterial = new THREE.MeshStandardMaterial({
+      map: branch, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0,
+    });
+    this.cardMaterial.name = 'pine-branches';
+    // Alpha-tested shadow casting so branch cards cast branch-shaped shadows.
+    this.cardDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: branch, alphaTest: 0.42 });
     const uniforms = this.windUniforms;
-    this.treeMaterial.onBeforeCompile = (shader) => {
+    const sway = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       shader.uniforms['uTime'] = uniforms.uTime;
       shader.uniforms['uWind'] = uniforms.uWind;
       shader.vertexShader = shader.vertexShader
@@ -83,6 +109,24 @@ export class VegetationSystem {
           #endif`,
         );
     };
+    this.treeMaterial.onBeforeCompile = sway;
+    this.cardMaterial.onBeforeCompile = sway;
+
+    for (let v = 0; v < VARIANTS; v++) {
+      const core = new THREE.InstancedMesh(this.treeGeo.high[v]!.core, this.treeMaterial, HIGH_CAPACITY);
+      const cards = new THREE.InstancedMesh(this.treeGeo.high[v]!.cards!, this.cardMaterial, HIGH_CAPACITY);
+      cards.customDepthMaterial = this.cardDepth;
+      for (const m of [core, cards]) {
+        m.count = 0;
+        m.castShadow = true;
+        m.receiveShadow = true;
+        m.frustumCulled = false; // bounds change every rebuild; the set is small and always nearby
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.name = 'trees:near';
+        this.group.add(m);
+      }
+      this.near.push({ core, cards });
+    }
 
     const n = Math.ceil((halfSize * 2) / CELL);
     for (let iz = 0; iz < n; iz++) {
@@ -90,7 +134,7 @@ export class VegetationSystem {
         const cx = -halfSize + (ix + 0.5) * CELL;
         const cz = -halfSize + (iz + 0.5) * CELL;
         if (sampler.landMask(cx, cz) <= 0 && Math.hypot(cx, cz) > 900) continue;
-        this.cells.push({ ix, iz, cx, cz, built: false, group: null, high: [], low: [], showingHigh: false });
+        this.cells.push({ ix, iz, cx, cz, built: false, group: null, low: [], trees: [] });
       }
     }
   }
@@ -98,6 +142,7 @@ export class VegetationSystem {
   setDistances(drawDistance: number, highDistance: number): void {
     this.drawDistance = drawDistance;
     this.highDistance = highDistance;
+    this.lastNearOrigin.set(Infinity, Infinity);
   }
 
   setWind(strength: number): void {
@@ -175,9 +220,7 @@ export class VegetationSystem {
       const inst = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((m, i) => {
         inst.setMatrixAt(i, m);
-        // Deterministic per-instance brightness/hue variation breaks up repetition.
-        const v = hash2(Math.round(m.elements[12]!), Math.round(m.elements[14]!), 5);
-        inst.setColorAt(i, tint.setRGB(0.82 + v * 0.3, 0.85 + v * 0.25, 0.85 + v * 0.22));
+        inst.setColorAt(i, treeTint(m.elements[12]!, m.elements[14]!, tint));
       });
       inst.computeBoundingSphere();
       inst.castShadow = shadow;
@@ -188,23 +231,77 @@ export class VegetationSystem {
     };
     for (let v = 0; v < VARIANTS; v++) {
       const list = perVariant[v]!;
-      if (list.length === 0) continue;
       this.treeCount += list.length;
-      c.high.push(makeInst(this.treeGeo.high[v]!, this.treeMaterial, list, true));
-      const low = makeInst(this.treeGeo.low[v]!, this.treeMaterial, list, false);
-      low.visible = false;
+      const low = makeInst(this.treeGeo.low[v]!.core, this.treeMaterial, list, false);
+      low.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       c.low.push(low);
+      c.trees.push({ matrices: list, promoted: new Uint8Array(list.length) });
     }
     if (rocks.length) makeInst(this.rockGeo, this.materials.get('rock'), rocks, true);
-    c.showingHigh = true;
     c.group = group;
+    this.lastNearOrigin.set(Infinity, Infinity); // new trees may need promoting
   }
 
-  private applyLod(c: Cell, high: boolean): void {
-    if (c.showingHigh === high) return;
-    c.showingHigh = high;
-    for (const m of c.high) m.visible = high;
-    for (const m of c.low) m.visible = !high;
+  /**
+   * Per-tree LOD: trees within `highDistance` are copied into the shared
+   * full-detail instanced meshes and zero-scaled in their cell's far mesh.
+   * Rebuilt only when the viewer has moved a few metres.
+   */
+  private updateNearTrees(x: number, z: number): void {
+    if (Math.hypot(x - this.lastNearOrigin.x, z - this.lastNearOrigin.y) < 6) return;
+    this.lastNearOrigin.set(x, z);
+    const counts = new Array<number>(VARIANTS).fill(0);
+    const r2 = this.highDistance * this.highDistance;
+    const touched = new Set<Cell>();
+    for (const c of this.cells) {
+      if (!c.built || this.cellDistance(c, x, z) > this.highDistance) continue;
+      touched.add(c);
+    }
+    for (const c of new Set([...touched, ...this.promotedCells])) {
+      let any = false;
+      c.trees.forEach((t, v) => {
+        let dirty = false;
+        const low = c.low[v]!;
+        for (let i = 0; i < t.matrices.length; i++) {
+          const e = t.matrices[i]!.elements;
+          const dx = e[12]! - x;
+          const dz = e[14]! - z;
+          const near = touched.has(c) && dx * dx + dz * dz < r2 && counts[v]! < HIGH_CAPACITY;
+          if (near) {
+            const n = this.near[v]!;
+            n.core.setMatrixAt(counts[v]!, t.matrices[i]!);
+            n.cards.setMatrixAt(counts[v]!, t.matrices[i]!);
+            treeTint(e[12]!, e[14]!, this.tint);
+            n.core.setColorAt(counts[v]!, this.tint);
+            n.cards.setColorAt(counts[v]!, this.tint);
+            counts[v]!++;
+            any = true;
+            if (!t.promoted[i]) {
+              t.promoted[i] = 1;
+              low.setMatrixAt(i, ZERO);
+              dirty = true;
+            }
+          } else if (t.promoted[i]) {
+            t.promoted[i] = 0;
+            low.setMatrixAt(i, t.matrices[i]!);
+            dirty = true;
+          }
+        }
+        if (dirty) low.instanceMatrix.needsUpdate = true;
+      });
+      if (any) this.promotedCells.add(c);
+      else this.promotedCells.delete(c);
+    }
+    this.nearTreeCount = 0;
+    this.near.forEach((n, v) => {
+      n.core.count = counts[v]!;
+      n.cards.count = counts[v]!;
+      n.core.instanceMatrix.needsUpdate = true;
+      n.cards.instanceMatrix.needsUpdate = true;
+      if (n.core.instanceColor) n.core.instanceColor.needsUpdate = true;
+      if (n.cards.instanceColor) n.cards.instanceColor.needsUpdate = true;
+      this.nearTreeCount += counts[v]!;
+    });
   }
 
   /** Build all cells within the draw distance synchronously (loading). */
@@ -213,16 +310,6 @@ export class VegetationSystem {
       if (this.cellDistance(c, x, z) < this.drawDistance) this.ensureBuilt(c);
     }
     this.update(0, x, z, Infinity);
-  }
-
-  /** Build every cell overlapping the collider bounds so collision exists everywhere playable. */
-  prepareColliders(): void {
-    const b = this.colliderBounds;
-    for (const c of this.cells) {
-      if (c.cx + CELL / 2 > b.minX && c.cx - CELL / 2 < b.maxX && c.cz + CELL / 2 > b.minZ && c.cz - CELL / 2 < b.maxZ) {
-        this.ensureBuilt(c);
-      }
-    }
   }
 
   private ensureBuilt(c: Cell): void {
@@ -239,12 +326,7 @@ export class VegetationSystem {
       if (!c.group) continue;
       if (visible && !c.group.parent) this.group.add(c.group);
       else if (!visible && c.group.parent) this.group.remove(c.group);
-      if (visible) {
-        // Cells are large, so LOD on the distance to the cell's nearest edge
-        // would keep almost everything high; use the centre with half-cell bias.
-        const centreD = Math.hypot(x - c.cx, z - c.cz) - CELL * 0.35;
-        this.applyLod(c, centreD < this.highDistance);
-      }
     }
+    this.updateNearTrees(x, z);
   }
 }

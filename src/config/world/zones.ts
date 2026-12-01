@@ -26,7 +26,7 @@ export interface ZoneConfig {
 export const ZONES: readonly ZoneConfig[] = [
   {
     id: 'submarine-docks', name: 'Submarine Docks', status: 'landmark',
-    x: -560, z: 690, padRadius: 95, padHeight: 4, padFalloff: 60, boundaryRadius: 220,
+    x: -640, z: 690, padRadius: 95, padHeight: 4, padFalloff: 60, boundaryRadius: 220,
     description: 'Sheltered southern inlet with submarine pens, cranes and fuel depot.',
   },
   {
@@ -41,7 +41,7 @@ export const ZONES: readonly ZoneConfig[] = [
   },
   {
     id: 'comms-radar', name: 'Communications & Radar Station', status: 'landmark',
-    x: 540, z: -300, padRadius: 55, padHeight: 196, padFalloff: 60, boundaryRadius: 160,
+    x: 540, z: -300, padRadius: 55, padHeight: 110, padFalloff: 60, boundaryRadius: 160,
     description: 'Radome and antenna farm on the Kestrel massif, reached by a switchback road.',
   },
   {

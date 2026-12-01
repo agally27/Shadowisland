@@ -26,6 +26,12 @@ export interface IslandConfig {
   hillHeight: number;
   hillScale: number;
   detailHeight: number;
+  /** Carved river valleys running through the interior. */
+  valleys: { depth: number; width: number; scale: number };
+  /** Coastline character: 0 = all beaches, 1 = all cliffs. Cliff band sharpness. */
+  coast: { cliffiness: number; cliffSharpness: number; rockiness: number };
+  /** Rocky islets and sea stacks offshore. */
+  seaStacks: { height: number; threshold: number };
   mountains: readonly MountainRange[];
   terrain: {
     chunkSize: number;
@@ -46,14 +52,20 @@ export const ISLAND_CONFIG: IslandConfig = {
   seaLevel: 0,
   seaFloor: -38,
   landBaseHeight: 14,
-  hillHeight: 20,
+  hillHeight: 26,
   hillScale: 0.0042,
   detailHeight: 0.55,
+  valleys: { depth: 26, width: 0.11, scale: 0.0017 },
+  coast: { cliffiness: 0.55, cliffSharpness: 0.07, rockiness: 5 },
+  seaStacks: { height: 26, threshold: 0.62 },
   mountains: [
-    { id: 'kestrel-massif', x: 430, z: -260, radius: 430, height: 270, stretchX: 1.1 },
-    { id: 'west-ridge', x: -260, z: -430, radius: 330, height: 175, stretchZ: 0.8 },
-    { id: 'east-spur', x: 760, z: 230, radius: 260, height: 150 },
-    { id: 'south-knoll', x: -420, z: 420, radius: 180, height: 70 },
+    { id: 'kestrel-massif', x: 430, z: -260, radius: 470, height: 330, stretchX: 1.1 },
+    { id: 'west-ridge', x: -260, z: -430, radius: 360, height: 230, stretchZ: 0.8 },
+    { id: 'east-spur', x: 760, z: 230, radius: 280, height: 190 },
+    { id: 'south-knoll', x: -420, z: 420, radius: 200, height: 95 },
+    { id: 'north-crags', x: -620, z: -560, radius: 240, height: 170 },
+    // Low ridge south-east of the heliport: the insertion overlook.
+    { id: 'heliport-ridge', x: 360, z: 590, radius: 190, height: 75, stretchX: 1.4 },
   ],
   terrain: {
     chunkSize: 128,
@@ -64,16 +76,17 @@ export const ISLAND_CONFIG: IslandConfig = {
 };
 
 /**
- * The initial playable section: the region with collision, AI and full detail.
- * Everything outside renders at landscape detail only. Must align to the LOD0
- * grid (chunkSize / lodSegments[0] = 2 m) so collision matches visuals.
+ * Terrain collision streaming. Heightfield tiles are generated around the
+ * player on the same 2 m grid as the LOD0 render mesh (so collision matches
+ * visuals) and released when far away. Pinned areas (zones with AI) stay
+ * loaded. The sea is the natural boundary: the player cannot enter deep water.
  */
-export const PLAYABLE_SECTION = {
-  id: 'sector-1-heliport',
-  minX: -176,
-  maxX: 432,
-  minZ: 80,
-  maxZ: 688,
-  /** Collision heightfield cell size (m). */
+export const COLLISION_STREAMING = {
+  tileSize: 128,
   cellSize: 2,
+  loadRadius: 230,
+  unloadRadius: 400,
+  /** Water deeper than this (below sea level) blocks the player. */
+  maxWadeDepth: 1.1,
+  pinned: [{ zoneId: 'heliport', radius: 260 }],
 } as const;

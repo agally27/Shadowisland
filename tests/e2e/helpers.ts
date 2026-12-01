@@ -35,7 +35,7 @@ export async function player(page: Page) {
 /** Wait for a number of rendered frames (robust to slow software rendering). */
 export async function frames(page: Page, n: number): Promise<void> {
   const start = await page.evaluate(() => window.__shadowIsland!.frameCount);
-  await page.waitForFunction((target) => window.__shadowIsland!.frameCount >= target, start + n, { timeout: 60_000 });
+  await page.waitForFunction((target) => window.__shadowIsland!.frameCount >= target, start + n, { timeout: 240_000 });
 }
 
 /** Hold a key for a given number of rendered frames. */

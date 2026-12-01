@@ -23,7 +23,14 @@ export type StructureType =
   | 'radome'
   | 'crane'
   | 'penHall'
-  | 'submarine';
+  | 'submarine'
+  | 'truck'
+  | 'securityGate'
+  | 'floodMast'
+  | 'headquarters'
+  | 'vehicleGarage'
+  | 'helipadLarge'
+  | 'satDish';
 
 export type StructureParams = Record<string, number | string | boolean>;
 
@@ -90,10 +97,32 @@ export const HELIPORT_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'barracks', x: -46, z: 64, rotation: 0, params: { width: 20, depth: 9 } },
 
   { type: 'helipad', x: -40, z: 14, params: { radius: 11 } },
-  { type: 'helipad', x: 4, z: 14, params: { radius: 11 } },
+  { type: 'helipadLarge', x: 4, z: 14, params: { size: 30 } },
   { type: 'helipad', x: 48, z: 14, params: { radius: 11 } },
   { type: 'helicopter', x: -40, z: 14, rotation: 200, params: { livery: 0 } },
-  { type: 'helicopter', x: 48, z: 14, rotation: 160, params: { livery: 1 } },
+  { type: 'helicopter', x: 4, z: 15, rotation: 170, params: { livery: 1 } },
+
+  // Security checkpoints on both fence gaps.
+  { id: 'gate-south', type: 'securityGate', x: -10, z: 90, rotation: 0, params: { width: 14 } },
+  { id: 'gate-north', type: 'securityGate', x: -10, z: -90, rotation: 180, params: { width: 14 } },
+
+  { id: 'hq', type: 'headquarters', x: -82, z: 20, rotation: 0 },
+  { id: 'garage', type: 'vehicleGarage', x: -32, z: -76, rotation: 0 },
+  { type: 'satDish', x: -78, z: 2, rotation: 200, params: { radius: 3 } },
+
+  // Motor pool.
+  { type: 'truck', x: -32, z: -77, rotation: 180, params: { variant: 0, paint: 0 } },
+  { type: 'truck', x: -30, z: -52, rotation: 90, params: { variant: 0, paint: 0 } },
+  { type: 'truck', x: -26, z: -40, rotation: 95, params: { variant: 1, paint: 2 } },
+  { type: 'truck', x: -50, z: 30, rotation: 90, params: { variant: 0, paint: 1 } },
+  { type: 'truck', x: 52, z: 62, rotation: 200, params: { variant: 0, paint: 1 } },
+  { type: 'truck', x: -25, z: 108, rotation: 50, params: { variant: 1, paint: 0 } },
+
+  // Industrial floodlighting over the pads.
+  { type: 'floodMast', x: -20, z: 30 },
+  { type: 'floodMast', x: 30, z: 30 },
+  { type: 'floodMast', x: 70, z: -16 },
+  { type: 'floodMast', x: -30, z: -12 },
 
   { type: 'fuelTank', x: -92, z: -78, params: { radius: 4.2, height: 7 } },
   { type: 'fuelTank', x: -80, z: -78, params: { radius: 4.2, height: 7 } },
@@ -130,7 +159,7 @@ export const HELIPORT_STRUCTURES: readonly StructurePlacement[] = [
 
   { type: 'crateStack', x: -30, z: -20, rotation: 15 },
   { type: 'crateStack', x: 72, z: 30, rotation: -10 },
-  { type: 'crateStack', x: -95, z: 20, rotation: 40 },
+  { type: 'crateStack', x: -66, z: 6, rotation: 40 },
   { type: 'crateStack', x: 40, z: 50, rotation: 0 },
   { type: 'barrelGroup', x: -58, z: -74, rotation: 0 },
   { type: 'barrelGroup', x: 82, z: -40, rotation: 30 },
@@ -203,5 +232,8 @@ export const HELIPORT_CAMERAS: readonly CameraPlacement[] = [
   { id: 'cam-hangar', x: -48, z: -20, height: 6, sweepCenterDeg: 60, sweepRangeDeg: 80 },
 ];
 
-/** Player insertion point (zone-local) and initial facing (deg, 0 = north). */
-export const HELIPORT_SPAWN = { x: 182, z: 168, facing: 305 } as const;
+/**
+ * Player insertion point (zone-local) and initial facing (deg, 0 = north):
+ * on the ridge south-east of the base, overlooking the compound.
+ */
+export const HELIPORT_SPAWN = { x: 164, z: 168, facing: 316 } as const;

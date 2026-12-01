@@ -6,6 +6,8 @@ import {
 import type { QualityPreset } from '../config/quality';
 import { SkyDome } from './SkyDome';
 import { Snowfall } from './Snowfall';
+import { DistantLandscape } from './DistantLandscape';
+import { SNOW_COVER_UNIFORMS } from '../rendering/SnowCover';
 
 /**
  * Owns sky, fog, sun/moon + hemisphere lighting, the image-based environment
@@ -18,6 +20,7 @@ export class AtmosphereSystem {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly fog: THREE.FogExp2;
+  readonly distant: DistantLandscape;
   snowfall: Snowfall;
   readonly sunDirection = new THREE.Vector3();
   timeOfDay!: TimeOfDayPreset;
@@ -36,6 +39,8 @@ export class AtmosphereSystem {
     this.fog = new THREE.FogExp2(0x8090a0, 0.002);
     scene.fog = this.fog;
     scene.add(this.sky.mesh);
+    this.distant = new DistantLandscape(7351);
+    scene.add(this.distant.group);
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
     scene.add(this.hemi);
@@ -97,9 +102,20 @@ export class AtmosphereSystem {
     u.uSunGlow.value.set(t.sunGlow).multiplyScalar(w.fogMultiplier > 1.5 ? 0.3 : 1);
     u.uSunDir.value.copy(this.sunDirection);
     u.uStars.value = t.sunIntensity < 0.6 && w.fogMultiplier < 1.5 ? 1 : 0;
+    u.uCloudCover.value = Math.min(0.95, 0.35 + w.snowIntensity * 0.3 + (w.fogMultiplier - 1) * 0.2);
+    u.uCloudColor.value.set(t.fogColor).lerp(new THREE.Color(t.skyZenith), 0.25).multiplyScalar(t.sunIntensity < 0.6 ? 0.55 : 1.05);
+    SNOW_COVER_UNIFORMS.uSnowAmount.value = 0.45 + Math.min(1, w.snowIntensity) * 0.35;
 
     this.fog.color.set(t.fogColor);
     this.fog.density = t.fogDensity * w.fogMultiplier;
+    const horizon = u.uHorizon.value.clone().lerp(this.fog.color, Math.min(1, 0.4 + (w.fogMultiplier - 1) * 0.5));
+    const lightTint = new THREE.Color(t.hemiSky).multiplyScalar(Math.min(1.1, 0.35 + t.sunIntensity * 0.35));
+    this.distant.setAtmosphere(
+      horizon,
+      new THREE.Color(0x323a46).multiply(lightTint).multiplyScalar(1.4),
+      new THREE.Color(0xdfe5ee).multiply(lightTint),
+    );
+    this.distant.group.visible = w.fogMultiplier < 2;
     // Heavy weather mutes direct light.
     const overcast = THREE.MathUtils.clamp((w.fogMultiplier - 1) * 0.35, 0, 0.6);
     this.sun.color.set(t.sunColor);
@@ -149,6 +165,7 @@ export class AtmosphereSystem {
 
   update(time: number, camera: THREE.Camera, focus: THREE.Vector3): void {
     this.sky.followCamera(camera);
+    this.sky.uniforms.uTime.value = time;
     this.snowfall.update(time, camera);
     // Shadow frustum follows the focus point, snapped to shadow texels to avoid shimmer.
     const texel = (this.shadowExtent * 2) / this.sun.shadow.mapSize.x;

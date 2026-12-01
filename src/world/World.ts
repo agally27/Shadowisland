@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ISLAND_CONFIG, PLAYABLE_SECTION } from '../config/world/island';
+import { COLLISION_STREAMING, ISLAND_CONFIG } from '../config/world/island';
 import { ZONES, getZone, type ZoneConfig } from '../config/world/zones';
 import { ROADS } from '../config/world/roads';
 import { HELIPORT_STRUCTURES, LANDMARK_STRUCTURES, type StructurePlacement } from '../config/world/heliportLayout';
@@ -12,8 +12,8 @@ import type { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { batchStatic } from '../rendering/StaticBatcher';
 import { TerrainHeightSampler, type SurfaceKind } from './terrain/TerrainHeightSampler';
 import { TerrainSystem } from './terrain/TerrainSystem';
-import { createTerrainMaterial } from './terrain/TerrainMaterial';
-import { createSectionCollider } from './terrain/TerrainCollider';
+import { createTerrainMaterial, TERRAIN_UNIFORMS } from './terrain/TerrainMaterial';
+import { TerrainColliderStreamer } from './terrain/TerrainCollider';
 import { Ocean } from './water/Ocean';
 import { VegetationSystem } from './vegetation/VegetationSystem';
 import { StructureBuilder, type BuiltStructure } from './structures/StructureBuilder';
@@ -66,6 +66,7 @@ export class World {
   readonly ocean: Ocean;
   readonly vegetation: VegetationSystem;
   readonly zones: ZoneManager;
+  readonly collision: TerrainColliderStreamer;
   readonly structures = new Map<string, BuiltStructure>();
   readonly playableZone: ZoneConfig = getZone('heliport');
   private readonly providers: StructureZoneProvider[] = [];
@@ -73,7 +74,7 @@ export class World {
   /** Points kept clear of trees (e.g. the player insertion point). */
   private readonly clearings: Array<{ x: number; z: number; r: number }> = [];
 
-  constructor(private readonly deps: WorldDeps, clearings: Array<{ x: number; z: number; r: number }> = []) {
+  constructor(deps: WorldDeps, clearings: Array<{ x: number; z: number; r: number }> = []) {
     this.clearings = clearings;
     this.group.name = 'world';
     deps.scene.add(this.group);
@@ -82,8 +83,10 @@ export class World {
     this.group.add(this.terrain.group);
     this.ocean = new Ocean(this.sampler, ISLAND_CONFIG.seaLevel, ISLAND_CONFIG.seed);
     this.group.add(this.ocean.group);
+    this.collision = new TerrainColliderStreamer(deps.physics, this.sampler, COLLISION_STREAMING, ISLAND_CONFIG.halfSize);
+    const everywhere = { minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity };
     this.vegetation = new VegetationSystem(
-      this.sampler, deps.materials, deps.physics, PLAYABLE_SECTION,
+      this.sampler, deps.materials, deps.physics, everywhere,
       (x, z) => this.clearings.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r),
       ISLAND_CONFIG.halfSize, ISLAND_CONFIG.seed,
     );
@@ -107,9 +110,12 @@ export class World {
     await progress(0.05, 'Shaping island terrain');
     this.terrain.prepareAround(focus.x, focus.z);
     await progress(0.35, 'Building collision');
-    createSectionCollider(this.deps.physics, this.sampler, PLAYABLE_SECTION);
+    for (const p of COLLISION_STREAMING.pinned) {
+      const zone = getZone(p.zoneId);
+      this.collision.pin(zone.x, zone.z, p.radius);
+    }
+    this.collision.ensureAround(focus.x, focus.z);
     await progress(0.45, 'Growing forests');
-    this.vegetation.prepareColliders();
     this.vegetation.prepareAround(focus.x, focus.z);
     await progress(0.65, 'Constructing installations');
     await this.zones.loadAll();
@@ -125,10 +131,17 @@ export class World {
 
   surfaceKind = (x: number, z: number): SurfaceKind => this.sampler.surfaceAt(x, z).kind;
 
-  /** Distance from the playable-section edge (negative = outside). */
-  boundaryDistance(p: THREE.Vector3): number {
-    const b = PLAYABLE_SECTION;
-    return Math.min(p.x - b.minX, b.maxX - p.x, p.z - b.minZ, b.maxZ - p.z);
+  /** Water depth below sea level at a point (0 on land). */
+  waterDepth(x: number, z: number): number {
+    return Math.max(0, ISLAND_CONFIG.seaLevel - this.sampler.heightAt(x, z));
+  }
+
+  /** True where the player may not go (deep, freezing water). */
+  isImpassable = (x: number, z: number): boolean => this.waterDepth(x, z) > COLLISION_STREAMING.maxWadeDepth;
+
+  /** Guarantee terrain collision exists around a point (teleports, restores). */
+  ensureCollision(x: number, z: number): void {
+    this.collision.ensureAround(x, z);
   }
 
   applyQuality(q: QualityPreset): void {
@@ -137,6 +150,8 @@ export class World {
   }
 
   update(dt: number, time: number, view: THREE.Vector3, playerPos: THREE.Vector3): void {
+    TERRAIN_UNIFORMS.uTime.value = time;
+    this.collision.update(playerPos.x, playerPos.z);
     this.terrain.update(view.x, view.z);
     this.vegetation.update(time, view.x, view.z);
     this.ocean.update(dt);

@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { createTextureSet, type TextureSet } from './ProceduralTextures';
+import { applySnowCover } from './SnowCover';
+
+/** Exterior materials that accumulate snow on upward-facing surfaces. */
+const SNOWABLE = new Set<string>([
+  'concrete', 'concreteDark', 'asphalt', 'corrugatedOlive', 'corrugatedGrey', 'corrugatedWhite',
+  'metalDark', 'metalPainted', 'metalYellow', 'steel', 'rubber', 'wood', 'hazard', 'fabricDark',
+  'vehicleOlive', 'vehicleGrey', 'vehicleWhite', 'claddingGreen', 'claddingRust', 'claddingSand', 'concretePanel', 'canvas',
+]);
 
 /** Container / vehicle paint palette (linear-ish sRGB hex). */
 export const PAINT_COLORS = [0x7a2f22, 0x3d5163, 0x4d5a3a, 0x8a8f93, 0x96702a] as const;
@@ -10,7 +18,9 @@ export type MaterialKey =
   | 'metalDark' | 'metalPainted' | 'metalYellow' | 'steel' | 'rubber'
   | 'glass' | 'glassLit' | 'windowLit' | 'windowDark' | 'lampBulb' | 'redBeacon'
   | 'wood' | 'helipad' | 'hazard' | 'fabricDark' | 'rock' | 'bark' | 'interiorFloor' | 'interiorWall' | 'paper'
-  | 'chainLink' | 'vehicleOlive' | 'vehicleGrey';
+  | 'chainLink' | 'vehicleOlive' | 'vehicleGrey' | 'vehicleWhite'
+  | 'claddingGreen' | 'claddingRust' | 'claddingSand' | 'concretePanel' | 'canvas'
+  | 'furniture' | 'furnitureMetal' | 'floodLens';
 
 /**
  * Shared PBR material cache. Sharing materials (rather than creating one per
@@ -31,6 +41,7 @@ export class MaterialLibrary {
     if (!m) {
       m = this.create(key);
       m.name = key;
+      if (SNOWABLE.has(key)) applySnowCover(m);
       this.cache.set(key, m);
     }
     return m;
@@ -50,6 +61,7 @@ export class MaterialLibrary {
         metalness: 0.35,
       });
       m.name = key;
+      applySnowCover(m);
       this.cache.set(key, m);
     }
     return m;
@@ -177,6 +189,24 @@ export class MaterialLibrary {
         return new THREE.MeshStandardMaterial({ color: 0x4a5240, map: t.grime, normalMap: t.panelNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.55, metalness: 0.35 });
       case 'vehicleGrey':
         return new THREE.MeshStandardMaterial({ color: 0x6b7178, map: t.grime, normalMap: t.panelNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.5, metalness: 0.4 });
+      case 'vehicleWhite':
+        return new THREE.MeshStandardMaterial({ color: 0xb9bdb8, map: t.grime, normalMap: t.panelNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.5, metalness: 0.35 });
+      case 'claddingGreen':
+        return new THREE.MeshStandardMaterial({ color: 0x4f5a4c, map: t.grime, normalMap: t.corrugatedNormal, roughness: 0.62, metalness: 0.35 });
+      case 'claddingRust':
+        return new THREE.MeshStandardMaterial({ color: 0x6e3b2c, map: t.grime, normalMap: t.corrugatedNormal, roughness: 0.68, metalness: 0.3 });
+      case 'claddingSand':
+        return new THREE.MeshStandardMaterial({ color: 0x8f8670, map: t.grime, normalMap: t.corrugatedNormal, roughness: 0.66, metalness: 0.25 });
+      case 'concretePanel':
+        return new THREE.MeshStandardMaterial({ color: 0xbfc2c2, map: t.concreteAlbedo, normalMap: t.panelNormal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.9 });
+      case 'canvas':
+        return new THREE.MeshStandardMaterial({ color: 0x5a5e48, normalMap: t.fabricNormal, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.95 });
+      case 'furniture':
+        return new THREE.MeshStandardMaterial({ map: t.woodAlbedo, roughness: 0.7 });
+      case 'furnitureMetal':
+        return new THREE.MeshStandardMaterial({ color: 0x5b6457, map: t.grime, roughness: 0.5, metalness: 0.45 });
+      case 'floodLens':
+        return this.emissive(0xfff0d8, 14, 0xffffff);
       case 'paper':
         return new THREE.MeshStandardMaterial({ color: 0xe9e2c8, roughness: 0.9, emissive: 0x332e20, emissiveIntensity: 0.4 });
     }

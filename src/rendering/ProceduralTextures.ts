@@ -226,7 +226,7 @@ export function createTextureSet(size: number, anisotropy: number): TextureSet {
         }
       }
     });
-  const camoOperative = camo(71, ['#4a5057', '#5d646b', '#383d43', '#6e747a']);
+  const camoOperative = camo(71, ['#7a828a', '#9aa1a8', '#5f666e', '#b5bbc1']);
   const camoGuard = camo(72, ['#c9ced3', '#aeb4ba', '#e3e6e9', '#8e959c']);
   const fabricNormal = normalMapFromHeight(tileableNoise(half, 32, 2, 73), half, 0.8);
 

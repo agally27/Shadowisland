@@ -2,7 +2,7 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
-> **Status: v0.1 (foundation build).** One playable sector, the **Military Heliport**, is implemented on a full-island terrain. It has collision, patrolling guards, searchlights, cameras and a short three-objective mission. The other seven zones exist as terrain pads, roads and, for two of them, distant landmark silhouettes. See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for what is planned and [ARCHITECTURE.md](ARCHITECTURE.md) for how it is built.
+> **Status: build 0.2 (Arctic island environment).** The whole island can be explored on foot. Collision streams in around you, and the freezing sea is the only boundary. The island has mountain ranges with crags, carved valleys, a rocky coastline with cliffs and sea stacks, graded winding roads and snow-laden spruce forests. The detailed **Military Heliport** installation includes a large helipad, security gates, an HQ, a garage, trucks, floodlights, watchtowers and perimeter fencing, plus guards, searchlights, cameras and a short mission. You start on a ridge overlooking it. The other seven zones exist as terrain pads, roads and, for two of them, landmark silhouettes. See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for what is planned and [ARCHITECTURE.md](ARCHITECTURE.md) for how it is built.
 
 This is an original intellectual property. All geometry, textures and sounds are generated procedurally at runtime, so the repository contains no third-party art.
 
@@ -83,6 +83,7 @@ The suite (`tests/e2e/`) covers:
 - the perf overlay
 - the full mission flow: door, intel pickup and the three objectives
 - guard patrols, and a guard detecting a player standing in plain sight
+- streamed terrain collision far from the base, the sea boundary, and collision with the HQ and parked trucks
 
 The tests run Chromium with SwiftShader (software WebGL), so they work on CI machines without a GPU. Frame rates there are very low, so the tests wait on **rendered frames** rather than wall-clock time. If browsers are not installed on your machine, run `npx playwright install chromium` once.
 
@@ -127,7 +128,8 @@ tests/e2e/      Playwright tests
 
 ## Known limitations (v0.1)
 
-- **Only the Heliport sector is playable.** Collision exists only inside its 608 m × 608 m section, which invisible walls bound. The other zones are visible but not playable yet.
+- **Only the Heliport has gameplay content.** The rest of the island can be explored, but the other zones are terrain, roads and landmark silhouettes only.
+- **Buildings, vehicles and trees are still procedural placeholders.** They use bevelled panels, layered detail, branch cards and snow-cover shading, but they are not authored art. They can be replaced per asset through the manifest.
 - **Characters are procedural placeholders:** rigid skinned primitives with procedural animation. Authored rigged models are planned.
 - **Guards steer straight at their target** and have no navmesh. They collide with the world through the character controller but can get stuck behind large obstacles; when that happens they give up and resume patrol after a few seconds.
 - **No combat, takedowns or hiding mechanics yet.** If a guard on alert reaches you, you are captured and the mission restarts from the last checkpoint.
@@ -135,4 +137,4 @@ tests/e2e/      Playwright tests
 - **Time of day and weather are presets**, not a continuous cycle.
 - **Texture resolution is fixed at first load.** Changing quality mid-session updates everything else; reload to change texture size.
 - **WebGPU is not enabled.** The custom shaders would first need porting to TSL; see the roadmap.
-- **Headless/software rendering is slow.** The automated tests pass on SwiftShader, but real performance needs a GPU. Targets and how to measure them are in ARCHITECTURE.md.
+- **GPU frame rate has not been measured.** This build was developed and tested without a GPU, on SwiftShader software rendering at about 0.3–2 FPS, which is not representative. Measured with rendering disabled, the simulation itself (physics, AI, streaming) costs about 3.1–3.4 ms per frame while walking. Check real performance with the overlay (`` ` `` or `?perf=1`); see ARCHITECTURE.md §5.

@@ -34,6 +34,8 @@ export class Player {
     facing: number,
     private readonly events: EventBus<GameEvents>,
     private readonly surfaceAt: (x: number, z: number) => SurfaceKind,
+    /** Natural boundary: positions the operative cannot enter (deep sea). */
+    private readonly isImpassable: (x: number, z: number) => boolean = () => false,
   ) {
     this.visual = visual;
     this.controller = new PlayerController(physics, spawn, facing);
@@ -67,12 +69,19 @@ export class Player {
     if (this.moveDir.lengthSq() > 1) this.moveDir.normalize();
     this.running = input.isDown('run') && !input.isDown('crouch') && this.moveDir.lengthSq() > 0.01;
 
+    const prevX = this.position.x;
+    const prevY = this.position.y;
+    const prevZ = this.position.z;
     this.controller.step(dt, {
       direction: this.moveDir,
       run: this.running,
       crouch: input.isDown('crouch'),
       jump: input.wasPressed('jump'),
     });
+    // The freezing sea is the island's boundary: refuse moves into deep water.
+    if (this.isImpassable(this.position.x, this.position.z) && !this.isImpassable(prevX, prevZ)) {
+      this.controller.teleport(new THREE.Vector3(prevX, prevY, prevZ));
+    }
 
     this.updateFootsteps(dt);
     if (this.controller.landedSpeed > 0) {

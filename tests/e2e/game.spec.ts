@@ -14,7 +14,7 @@ test.describe('boot & rendering', () => {
     expect(info.calls).toBeGreaterThan(20);
     expect(info.triangles).toBeGreaterThan(50_000);
     const structures = await page.evaluate(() => window.__shadowIsland!.structures());
-    expect(structures).toEqual(expect.arrayContaining(['hangar-1', 'control-tower', 'ops-office', 'tower-se']));
+    expect(structures).toEqual(expect.arrayContaining(['hangar-1', 'control-tower', 'ops-office', 'tower-se', 'hq', 'garage', 'gate-south', 'gate-north']));
     expect(await page.evaluate(() => window.__shadowIsland!.assetErrors())).toEqual([]);
     await page.screenshot({ path: 'test-results/menu.png' });
     expect(errors).toEqual([]);
@@ -105,6 +105,48 @@ test.describe('player', () => {
     const p = await player(page);
     expect(p.x).toBeGreaterThan(230.1);
     expect(p.x).toBeLessThan(231.5);
+  });
+
+  test('collision streams across the island: grounded far from the base', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // ~450 m west of the heliport, outside the pinned collision area.
+    await teleport(page, -300, 300, 90);
+    await holdKey(page, 'KeyW', 25);
+    const p = await player(page);
+    expect(p.grounded).toBe(true);
+    expect(Math.abs(p.y - p.ground)).toBeLessThan(0.4);
+    expect(p.x).toBeGreaterThan(-297);
+  });
+
+  test('the freezing sea blocks the player at the coast', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // South coast below the heliport; deep water begins near z = 770.
+    await teleport(page, 100, 745, 180);
+    await page.keyboard.down('ShiftLeft');
+    await holdKey(page, 'KeyW', 30);
+    await page.keyboard.up('ShiftLeft');
+    const p = await player(page);
+    expect(p.z).toBeGreaterThan(750); // moved toward the sea
+    expect(p.ground).toBeGreaterThan(-1.2); // but never into deep water
+  });
+
+  test('new installation structures and vehicles have collision', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // HQ at world (38, 400), 13 m deep: front face at z ≈ 406.5. Walk north into it.
+    await teleport(page, 38, 420, 0);
+    await holdKey(page, 'KeyW', 35);
+    const hq = await player(page);
+    expect(hq.z).toBeGreaterThan(406.6);
+    expect(hq.z).toBeLessThan(410);
+    // Truck parked at world (70, 410), lying along X. Walk north into its side.
+    await teleport(page, 70, 418, 0);
+    await holdKey(page, 'KeyW', 25);
+    const truck = await player(page);
+    expect(truck.z).toBeGreaterThan(411.4);
+    expect(truck.z).toBeLessThan(414);
   });
 
   test('mouse look rotates the camera', async ({ page }) => {

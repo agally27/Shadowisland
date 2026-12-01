@@ -48,7 +48,7 @@ export class HUD {
     controlsTable(this.guide);
     this.toasts = el('div', 'toasts', undefined, this.root);
     this.zoneTitle = el('div', 'zone-title', '', this.root);
-    this.boundary = el('div', 'boundary-warning hidden', 'Leaving the operational area', this.root);
+    this.boundary = el('div', 'boundary-warning hidden', 'Freezing water — turn back', this.root);
     this.lockHint = el('div', 'lock-hint hidden', 'Click to capture the mouse · or drag to look', this.root);
 
     events.on('mission:objectives', ({ missionName, objectives }) => {

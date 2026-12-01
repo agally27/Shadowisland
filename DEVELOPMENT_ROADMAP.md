@@ -2,7 +2,7 @@
 
 Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planned
 
-## v0.1: Foundation (this build)
+## v0.1: Foundation
 
 ### Phase 1: Project foundation ✅
 - ✅ Vite 8 + strict TypeScript 5.9, modular source tree, centralised config
@@ -41,7 +41,19 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - ✅ Performance overlay with renderer and system counters
 - 🟡 Profiling on real GPUs. The automated environment only has software rendering; see "Next".
 
-## Next: v0.2 Vertical-slice quality
+## Build 0.2: Arctic island environment ✅ / 🟡
+- ✅ Believable island: ridged, domain-warped mountain ranges with crags, carved valleys and inlets, cliff and beach coast stretches, rocky shore, sea stacks
+- ✅ Winding roads: spline-smoothed, graded with cut and fill (max 11%), switchbacks to the radar station, coastal and service tracks
+- ✅ Island-wide exploration: streamed heightfield collision tiles, the sea as the natural boundary, no square walls
+- ✅ Spawn on a ridge overlooking the Heliport (sight line verified)
+- ✅ Installation: 30 m heavy-lift pad, two security gates, HQ, three-bay garage, six trucks (cargo and fuel), four floodlight masts, satellite dish, plus the v0.1 buildings
+- ✅ Snow accumulation shader on all exterior structures and vehicles
+- ✅ Spruce forests with branch cards and per-tree LOD
+- ✅ Cloud deck, distant layered mountain silhouettes, shore surf band, toned-down overcast preset
+- 🟡 All art still procedural (see v0.3 art pass)
+- 🟡 Real-GPU frame-rate profiling not yet done (no GPU in the development container)
+
+## Next: v0.3 Vertical-slice quality
 
 1. **Real-hardware performance pass.** Profile on mid-range and high-end GPUs. Tune shadow distance and cascades, vegetation density per quality, and LOD distances. Add per-instance tree LOD (impostors or billboards beyond about 300 m) and move vegetation cell building to a Web Worker.
 2. **Authored character.** A rigged GLB operative and guard with idle, walk, run, crouch and alert clips through `AnimationMixer` behind `CharacterAnimator`, plus foot IK on slopes.
@@ -52,16 +64,16 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 7. **Checkpoint persistence** to localStorage and a "Continue" option in the main menu.
 8. **Settings:** key rebinding UI built on `InputBindings`, and a gamepad.
 
-## v0.3: Expanding the island
+## v0.4: Expanding the island
 
-1. **Streaming zones.** Load and unload `ZoneContentProvider`s by distance in `ZoneManager`. Use per-zone collision sections instead of a single `PLAYABLE_SECTION`, and stream heightfield collision in tiles.
+1. **Streaming zones.** Load and unload `ZoneContentProvider`s by distance in `ZoneManager`. Collision tiles already stream island-wide (build 0.2); extend pinning per zone.
 2. **Main Military Hangar** (playable): interior hangar floor, vehicles, motor pool.
 3. **Northern Perimeter & Forest:** outposts, patrol tracks, dense cover gameplay.
 4. **Submarine Docks:** quays, cranes, pens and water edges, promoted from landmark.
 5. **Communications & Radar Station:** switchback road and rooftop routes, promoted from landmark.
 6. **Tunnel network:** use the `tunnel` road kind for portals and terrain holes, linking the hangar, the underground facility and research.
 
-## v0.4: Interiors & narrative
+## v0.5: Interiors & narrative
 
 1. **Underground Facility:** an interior streaming cell system using portals and occlusion.
 2. **Prison Complex** and **Weapons Research Facility.**

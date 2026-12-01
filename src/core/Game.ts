@@ -85,6 +85,10 @@ export class Game {
   private readonly spawnPosition = new THREE.Vector3();
   private spawnFacing = 0;
   frameCount = 0;
+  /** Smoothed CPU time of the simulation part of a frame (excludes rendering). */
+  simMsAvg = 0;
+  /** Diagnostics: disable rendering to measure simulation CPU cost in isolation. */
+  renderEnabled = true;
 
   constructor(
     private readonly container: HTMLElement,
@@ -159,7 +163,11 @@ export class Game {
     const spawnZ = zone.z + HELIPORT_SPAWN.z;
     this.world = new World(
       { scene: this.scene, physics: this.physics, materials: this.materials, assets: this.assets, events: this.events, quality },
-      [{ x: spawnX, z: spawnZ, r: 9 }],
+      // Keep the insertion point and its view line toward the compound clear of trees.
+      [
+        { x: spawnX, z: spawnZ, r: 10 },
+        { x: spawnX - Math.sin(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, z: spawnZ - Math.cos(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, r: 9 },
+      ],
     );
     this.spawnPosition.set(spawnX, this.world.groundHeight(spawnX, spawnZ) + 0.05, spawnZ);
     this.spawnFacing = -THREE.MathUtils.degToRad(HELIPORT_SPAWN.facing);
@@ -171,7 +179,9 @@ export class Game {
     await progress(0.84, 'Deploying operative');
     const visual = createSoldier(this.materials, 'operative');
     this.scene.add(visual.root);
-    this.player = new Player(this.physics, visual, this.spawnPosition, this.spawnFacing, this.events, this.world.surfaceKind);
+    this.player = new Player(
+      this.physics, visual, this.spawnPosition, this.spawnFacing, this.events, this.world.surfaceKind, this.world.isImpassable,
+    );
     this.player.onFootstep = (surface, intensity) => this.audio.footstep(surface, intensity);
     this.tpCamera = new ThirdPersonCamera(this.camera, this.physics, this.world.groundHeight);
     this.tpCamera.snapBehind(this.spawnFacing);
@@ -331,6 +341,7 @@ export class Game {
     const cp = this.checkpoints.latest;
     if (!cp) return;
     this.audio.uiClick();
+    this.world.ensureCollision(cp.position.x, cp.position.z);
     this.player.teleport(cp.position, cp.facing);
     this.tpCamera.snapBehind(cp.facing);
     this.inventory.restore(cp.inventory);
@@ -347,6 +358,7 @@ export class Game {
 
   quitToMenu(): void {
     this.audio.uiClick();
+    this.world.ensureCollision(this.spawnPosition.x, this.spawnPosition.z);
     this.player.teleport(this.spawnPosition, this.spawnFacing);
     this.inventory.restore([]);
     this.mission.setProgress(0);
@@ -426,6 +438,7 @@ export class Game {
   }
 
   private frame(dt: number, time: number): void {
+    const cpuStart = performance.now();
     this.time += dt;
     this.frameCount++;
     this.handleGlobalInput();
@@ -460,15 +473,18 @@ export class Game {
       this.ui.hud.update(dt, {
         stance: this.player.crouched ? 'Crouched' : this.player.running ? 'Running' : this.player.controller.actualSpeed > 0.3 ? 'Walking' : 'Standing',
         heading,
-        nearBoundary: this.world.boundaryDistance(this.player.position) < 18,
+        nearBoundary: this.world.waterDepth(this.player.position.x, this.player.position.z) > 0.2,
         pointerLocked: this.input.pointerLocked || this.options.test,
       });
     }
 
-    this.pipeline.render(time);
+    const simMs = performance.now() - cpuStart;
+    this.simMsAvg = this.simMsAvg * 0.9 + simMs * 0.1;
+    if (this.renderEnabled) this.pipeline.render(time);
+    this.perf.setCounter('sim cpu', `${this.simMsAvg.toFixed(2)} ms`);
     this.perf.setCounter('chunks', `${this.world.terrain.chunkCount} (+${this.world.terrain.pendingJobs} queued)`);
-    this.perf.setCounter('trees', this.world.vegetation.treeCount);
-    this.perf.setCounter('colliders', this.physics.colliderCount);
+    this.perf.setCounter('trees', `${this.world.vegetation.treeCount} (${this.world.vegetation.nearTreeCount} full)`);
+    this.perf.setCounter('colliders', `${this.physics.colliderCount} · ${this.world.collision.loadedCount} tiles`);
     this.perf.setCounter('ai', `${this.ai.guards.length} guards · ${this.ai.phase}`);
     this.perf.setCounter('pos', `${this.player.position.x.toFixed(0)}, ${this.player.position.y.toFixed(1)}, ${this.player.position.z.toFixed(0)}`);
     this.perf.recordFrame(dt, this.pipeline.renderer);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
 import type { SeededRandom } from '../../utils/random';
 import type { StructureParams } from '../../config/world/heliportLayout';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { tiledBox, tiledCylinder } from '../../rendering/geometry';
 
 /** Collider in prefab-local space. Box: half extents. Cylinder: (radius, halfHeight). */
@@ -93,6 +94,19 @@ export class PrefabKit {
     const geo = tiledCylinder(o.rTop ?? r, r, h, o.segments ?? 16, o.tile ?? 2, o.open ?? false);
     const mesh = this.mesh(geo, mat, x, y + h / 2, z, o);
     if (o.collide) this.collider('cylinder', Math.max(r, o.rTop ?? r), h / 2, 0, x, y + h / 2, z);
+    return mesh;
+  }
+
+  /** Bevelled box (base convention). Rounded edges catch light like real panels. */
+  rbox(w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, o: SolidOpts & { radius?: number } = {}): THREE.Mesh {
+    const r = Math.min(o.radius ?? 0.06, w / 2.01, h / 2.01, d / 2.01);
+    const geo = new RoundedBoxGeometry(w, h, d, 2, r);
+    const tile = o.tile ?? 2;
+    const uv = geo.attributes['uv'] as THREE.BufferAttribute;
+    const scale = Math.max(w, h, d) / tile;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale);
+    const mesh = this.mesh(geo, mat, x, y + h / 2, z, o);
+    if (o.collide) this.collider('box', w / 2, h / 2, d / 2, x, y + h / 2, z, o.ry ?? 0);
     return mesh;
   }
 
