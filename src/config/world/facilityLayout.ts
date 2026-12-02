@@ -132,7 +132,7 @@ export const ISLAND_STRUCTURES: readonly StructurePlacement[] = [
   // Perimeter floodlights and CCTV posts.
   { type: 'floodMast', x: 330, z: 398 },
   { type: 'floodMast', x: 4, z: 470 },
-  { type: 'floodMast', x: -36, z: 494 },
+  { type: 'floodMast', x: -8, z: 478 },
   { type: 'floodMast', x: 200, z: 130 },
   ...[[166, 106], [339, 245], [246, 520], [-62, 350], [330, 466], [-40, 180]].map(([x, z]): StructurePlacement => ({
     type: 'cctvPost', x: x!, z: z!, rotation: outwardHeading(x!, z!),
