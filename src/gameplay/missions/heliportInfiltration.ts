@@ -8,9 +8,10 @@ export const HELIPORT_MISSION: MissionDef = {
   id: 'sector-1',
   name: 'Sector 1 — Heliport',
   briefing:
-    'Insertion complete. The garrison flies supply runs from the forward heliport. ' +
-    'Slip through the damaged east fence, recover the flight manifest from the operations office ' +
-    'and leave by the northern service road. Avoid detection: searchlights and cameras will raise the alarm.',
+    'Insertion complete. You are ashore in the south-west cove. Climb the cliff path to the facility on the plateau, ' +
+    'get past the perimeter wall, slip into the heliport compound through its damaged east fence and recover the ' +
+    'flight manifest from the operations office. Then head north toward the research complex. ' +
+    'Avoid detection: tower searchlights, cameras and patrols will raise the alarm.',
   objectives: [
     {
       id: 'infiltrate', kind: 'reach', text: 'Infiltrate the heliport compound',
@@ -23,12 +24,12 @@ export const HELIPORT_MISSION: MissionDef = {
       completeMessage: 'Flight manifest secured.',
     },
     {
-      id: 'exfil', kind: 'reach', text: 'Exfiltrate via the northern service road',
+      id: 'exfil', kind: 'reach', text: 'Move north toward the research complex',
       area: { shape: 'circle', x: hz.x - 10, z: hz.z - 116, radius: 12 },
-      completeMessage: 'Exfiltration point reached.',
+      completeMessage: 'Research complex approach reached.',
     },
   ],
   completeText:
-    'Sector 1 complete. The manifest lists night flights to the Communications Station and the Main Hangar. ' +
+    'Sector 1 complete. The manifest lists night flights into the research complex. ' +
     'Further sectors of Shadow Island are under construction.',
 };

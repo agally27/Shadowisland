@@ -2,7 +2,7 @@ import type { IslandConfig } from '../../config/world/island';
 import type { ZoneConfig } from '../../config/world/zones';
 import type { RoadConfig } from '../../config/world/roads';
 import { SimplexNoise2D } from '../../utils/noise';
-import { closestOnSegment, smoothstep } from '../../utils/math';
+import { closestOnSegment, sdPolygon, smoothstep } from '../../utils/math';
 
 export type SurfaceKind = 'snow' | 'road' | 'pad' | 'rock' | 'shore';
 
@@ -110,16 +110,17 @@ export class TerrainHeightSampler {
       hs = next;
     }
     // ...then keep endpoints on their pads and limit the grade both ways.
+    const grade = r.maxGrade ?? MAX_ROAD_GRADE;
     for (let i = 1; i < n; i++) {
-      const d = Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!) * MAX_ROAD_GRADE;
+      const d = Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!) * grade;
       hs[i] = Math.min(Math.max(hs[i]!, hs[i - 1]! - d), hs[i - 1]! + d);
     }
     for (let i = n - 2; i >= 0; i--) {
-      const d = Math.hypot(xs[i + 1]! - xs[i]!, zs[i + 1]! - zs[i]!) * MAX_ROAD_GRADE;
+      const d = Math.hypot(xs[i + 1]! - xs[i]!, zs[i + 1]! - zs[i]!) * grade;
       hs[i] = Math.min(Math.max(hs[i]!, hs[i + 1]! - d), hs[i + 1]! + d);
     }
     const halfWidth = r.width / 2;
-    const shoulder = r.width * 0.8 + 5;
+    const shoulder = r.kind === 'path' ? 2.5 : r.width * 0.8 + 5;
     const reach = halfWidth + shoulder;
     // Spatial hash of segments for fast proximity queries.
     for (let i = 0; i < n - 1; i++) {
@@ -143,9 +144,21 @@ export class TerrainHeightSampler {
   }
 
   // ------------------------------------------------------------- landforms
+  /**
+   * Outline mode: signed distance to the coastline (+ inside), with warped,
+   * noisy edges so the shore reads as natural rock, not a polygon.
+   */
+  coastDistance(x: number, z: number): number {
+    const I = this.island;
+    if (!I.outline) return 0;
+    const warp = this.warp.fbm(x * 0.006, z * 0.006, 3) * 26 + this.detail.fbm(x * 0.03, z * 0.03, 2) * 6;
+    return sdPolygon(x, z, I.outline) + warp;
+  }
+
   /** 0 at sea, 1 inland. Coastline is domain-warped for irregular bays and headlands. */
   landMask(x: number, z: number): number {
     const I = this.island;
+    if (I.outline) return smoothstep(-4, 22, this.coastDistance(x, z));
     const wx = x + this.warp.fbm(x * 0.0016, z * 0.0016, 3) * 170;
     const wz = z + this.warp.fbm(x * 0.0016 + 40, z * 0.0016 - 17, 3) * 170;
     const r = Math.hypot(wx, wz) / I.coastRadius;
@@ -160,9 +173,92 @@ export class TerrainHeightSampler {
     return smoothstep(0.5 - c.cliffiness, 0.75 - c.cliffiness, n * 0.5 + 0.5);
   }
 
+  /** Beach blend (0..1) and the beach ramp slope at a point. */
+  private beachAt(x: number, z: number): { w: number; slope: number } {
+    let w = 0;
+    let slope = 0.2;
+    for (const b of this.island.beaches ?? []) {
+      const d = Math.hypot(x - b.x, z - b.z);
+      const bw = 1 - smoothstep(b.radius * 0.55, b.radius, d + this.warp.noise(x * 0.02, z * 0.02) * 14);
+      if (bw > w) {
+        w = bw;
+        slope = b.slope;
+      }
+    }
+    return { w, slope };
+  }
+
+  /**
+   * Outline-mode natural height: inland base + rim hills + plateau, beaches
+   * ramping gently from the waterline, cliffs elsewhere, shallows offshore.
+   */
+  private outlineHeight(x: number, z: number, detail: boolean): number {
+    const I = this.island;
+    const n = this.noise;
+    const sd = this.coastDistance(x, z);
+    if (sd < -420) return I.seaFloor;
+    // Inland base and rolling ground.
+    let H = I.landBaseHeight + n.fbm(x * I.hillScale, z * I.hillScale, 4) * I.hillHeight;
+    for (const m of I.mountains) {
+      const dx = (x - m.x) / (m.stretchX ?? 1);
+      const dz = (z - m.z) / (m.stretchZ ?? 1);
+      const dist = Math.hypot(dx, dz) / m.radius;
+      if (dist >= 1) continue;
+      const t = 1 - dist;
+      const mask = Math.pow(t * t * (3 - 2 * t), 1.2);
+      const ridge = n.ridged(x * 0.009 + m.x, z * 0.009 + m.z, 5);
+      const crag = this.detail.ridged(x * 0.04 + m.z, z * 0.04 - m.x, 3);
+      H += mask * m.height * (0.45 + 0.6 * ridge) + mask * 5 * crag;
+    }
+    // Plateau: the facility's broad, gently undulating upper ground.
+    if (I.plateau) {
+      const p = sdPolygon(x, z, I.plateau.outline) + this.warp.noise(x * 0.01, z * 0.01) * 14;
+      const w = smoothstep(-I.plateau.blend, 6, p);
+      if (w > 0) H += (I.plateau.height + n.fbm(x * 0.012, z * 0.012, 2) * 0.8 - H) * w;
+    }
+    // Gullies: concave cuts from a beach up to the plateau edge.
+    let gully = 0;
+    for (const g of I.gullies ?? []) {
+      const gx = g.to[0] - g.from[0];
+      const gz = g.to[1] - g.from[1];
+      const len2 = gx * gx + gz * gz;
+      const u = Math.max(0, Math.min(1, ((x - g.from[0]) * gx + (z - g.from[1]) * gz) / len2));
+      const d = Math.hypot(x - g.from[0] - gx * u, z - g.from[1] - gz * u) + this.warp.noise(x * 0.02, z * 0.02) * 8;
+      const w = 1 - smoothstep(g.width * 0.3, g.width, d);
+      if (w <= 0) continue;
+      gully = Math.max(gully, w);
+      // Floor rises with distance from the axis so the sides read as slopes.
+      const floor = g.fromH + (g.toH - g.fromH) * Math.pow(u, g.ease) + Math.max(0, d - g.width * 0.15) * 0.25;
+      H += (Math.min(H, floor) - H) * w;
+    }
+    // Beaches: the ground ramps up gently from the waterline.
+    const beach = this.beachAt(x, z);
+    if (beach.w > 0) {
+      const ramp = 0.8 + Math.max(0, sd) * beach.slope + this.detail.fbm(x * 0.05, z * 0.05, 2) * 1.2;
+      H += (Math.min(H, ramp) - H) * beach.w;
+    }
+    if (detail) H += n.fbm(x * 0.045, z * 0.045, 3) * I.detailHeight;
+    // Coast profile: cliffs (narrow band) or beach (wide band) down to the sea.
+    const width = (I.cliffWidth ?? 16) + beach.w * 140;
+    const t = smoothstep(0, width, sd);
+    const shallows = Math.min(Math.max(I.seaFloor, -1.2 + sd * 0.32), Math.max(H, I.seaFloor));
+    let h = shallows + (H - shallows) * t;
+    // Broken, rocky cliff faces and shore.
+    const band = smoothstep(-12, 0, sd) * (1 - smoothstep(width, width + 14, sd));
+    h += this.detail.ridged(x * 0.05, z * 0.05, 3) * I.coast.rockiness * band * (1 - beach.w * 0.6) * (1 - gully * 0.85);
+    // Sea stacks and skerries just offshore.
+    if (sd < -14 && sd > -70) {
+      const s = this.detail.noise(x * 0.02, z * 0.02) * 0.5 + 0.5;
+      const th = I.seaStacks.threshold;
+      if (s > th) h = Math.max(h, -1 + Math.pow((s - th) / (1 - th), 1.5) * I.seaStacks.height * (1 - smoothstep(-140, -40, sd) * 0) * smoothstep(-70, -20, sd));
+    }
+    return h;
+  }
+
   /** Natural terrain without zone pads or roads. `detail` adds small snow drifts. */
   naturalHeight(x: number, z: number, detail = true): number {
     const I = this.island;
+    if (I.outline) return this.outlineHeight(x, z, detail);
     const land = this.landMask(x, z);
     const n = this.noise;
     // Offshore sea stacks and skerries (only in shallow water near the coast).

@@ -7,43 +7,30 @@
 export interface RoadConfig {
   id: string;
   width: number;
-  kind: 'paved' | 'track' | 'tunnel';
+  kind: 'paved' | 'track' | 'path' | 'tunnel';
   points: ReadonlyArray<readonly [number, number]>;
+  /** Maximum longitudinal grade (default 0.11; footpaths may be steeper — stairs). */
+  maxGrade?: number;
 }
 
 export const ROADS: readonly RoadConfig[] = [
   {
-    id: 'docks-heliport', width: 9, kind: 'paved',
-    points: [[-600, 670], [-540, 660], [-470, 640], [-400, 625], [-330, 590], [-250, 585], [-180, 545], [-110, 548], [-50, 510], [20, 515], [80, 495], [108, 470], [110, 452]],
+    // Supply road: dock → switchbacks up the east slope → main gate → plateau.
+    id: 'service-road', width: 7, kind: 'paved',
+    points: [[566, 436], [526, 452], [486, 474], [446, 470], [418, 446], [392, 418], [366, 404], [344, 402], [312, 398],
+      [286, 372], [276, 318], [262, 270], [236, 236], [196, 218], [160, 214]],
   },
   {
-    id: 'heliport-hangar', width: 9, kind: 'paved',
-    points: [[110, 300], [108, 260], [80, 225], [30, 205], [-10, 170], [-70, 150], [-130, 110], [-200, 90]],
+    id: 'north-link', width: 8, kind: 'paved',
+    points: [[110, 300], [110, 266], [116, 236], [124, 222]],
   },
   {
-    id: 'hangar-prison', width: 7, kind: 'track',
-    points: [[-380, 60], [-440, 50], [-500, 0], [-540, -50], [-610, -70], [-660, -120]],
+    id: 'south-link', width: 7, kind: 'paved',
+    points: [[110, 452], [108, 486], [80, 506], [40, 512], [6, 500], [-14, 486]],
   },
   {
-    id: 'hangar-research', width: 7, kind: 'track',
-    points: [[-230, -90], [-190, -170], [-230, -250], [-170, -330], [-140, -420], [-170, -510], [-120, -600], [-60, -700], [-20, -780], [10, -830]],
-  },
-  {
-    id: 'hangar-underground', width: 8, kind: 'paved',
-    points: [[-90, 40], [-20, 30], [40, -5], [120, -20], [170, -45], [200, -50]],
-  },
-  {
-    // Switchbacks up the Kestrel massif to the radar station.
-    id: 'radar-switchback', width: 6, kind: 'track',
-    points: [[270, -60], [340, -50], [400, -90], [350, -140], [410, -170], [470, -150], [430, -210], [480, -250], [525, -290]],
-  },
-  {
-    // Service track from the damaged east fence, over the ridge, down to the coast.
-    id: 'heliport-east-track', width: 5, kind: 'track',
-    points: [[230, 390], [280, 405], [320, 440], [340, 490], [390, 520], [440, 575], [500, 600], [560, 650]],
-  },
-  {
-    id: 'coast-road', width: 6, kind: 'track',
-    points: [[110, 452], [130, 520], [170, 600], [240, 680], [330, 720], [430, 730]],
+    // Narrow rocky footpath from the cove up the slope to the south-west gate.
+    id: 'cove-path', width: 2.6, kind: 'path', maxGrade: 0.32,
+    points: [[-188, 644], [-176, 624], [-166, 600], [-150, 590], [-134, 574], [-112, 560], [-96, 542], [-78, 528], [-60, 512], [-42, 500], [-28, 492]],
   },
 ];

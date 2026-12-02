@@ -25,44 +25,34 @@ export interface ZoneConfig {
 
 export const ZONES: readonly ZoneConfig[] = [
   {
-    id: 'submarine-docks', name: 'Submarine Docks', status: 'landmark',
-    x: -640, z: 690, padRadius: 95, padHeight: 4, padFalloff: 60, boundaryRadius: 220,
-    description: 'Sheltered southern inlet with submarine pens, cranes and fuel depot.',
+    id: 'heliport', name: 'Heliport & Motor Pool', status: 'playable',
+    x: 120, z: 380, padRadius: 150, padHeight: 34, padFalloff: 40, boundaryRadius: 135,
+    description: 'Inner security compound: helipads, maintenance hangar, control tower, barracks, ops office.',
   },
   {
-    id: 'heliport', name: 'Military Heliport', status: 'playable',
-    x: 120, z: 380, padRadius: 168, padHeight: 17, padFalloff: 70, boundaryRadius: 240,
-    description: 'Forward air base: helipads, maintenance hangar, control tower and barracks.',
+    id: 'research', name: 'Directorate Research Block', status: 'playable',
+    x: 120, z: 178, padRadius: 95, padHeight: 34.5, padFalloff: 30, boundaryRadius: 105,
+    description: 'The government AI research building: reinforced concrete, secure loading docks, rooftop plant.',
   },
   {
-    id: 'northern-perimeter', name: 'Northern Perimeter & Forest', status: 'planned',
-    x: -40, z: -720, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 300,
-    description: 'Dense boreal forest belt with perimeter fence, outposts and patrol tracks.',
+    id: 'island', name: 'Blacksite Island', status: 'playable',
+    x: 0, z: 0, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 0,
+    description: 'Island-wide content in world coordinates: perimeter, warehouses, comms, dock, cove.',
   },
   {
-    id: 'comms-radar', name: 'Communications & Radar Station', status: 'landmark',
-    x: 540, z: -300, padRadius: 55, padHeight: 110, padFalloff: 60, boundaryRadius: 160,
-    description: 'Radome and antenna farm on the Kestrel massif, reached by a switchback road.',
+    id: 'landing-cove', name: 'Landing Cove', status: 'playable',
+    x: -190, z: 640, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 95,
+    description: 'Rocky south-west beach below the cliffs: the insertion point.',
   },
   {
-    id: 'main-hangar', name: 'Main Military Hangar', status: 'planned',
-    x: -230, z: 60, padRadius: 160, padHeight: 30, padFalloff: 80, boundaryRadius: 240,
-    description: 'Central aircraft and vehicle hangar complex and motor pool.',
+    id: 'service-dock', name: 'Service Dock', status: 'playable',
+    x: 572, z: 438, padRadius: 34, padHeight: 2.6, padFalloff: 26, boundaryRadius: 80,
+    description: 'Supply pier and boathouse at the foot of the service road.',
   },
   {
-    id: 'underground-facility', name: 'Underground Facility', status: 'planned',
-    x: 250, z: -70, padRadius: 60, padHeight: 46, padFalloff: 60, boundaryRadius: 140,
-    description: 'Blast-door portal into the mountain; connects to hangar and research tunnels.',
-  },
-  {
-    id: 'prison', name: 'Prison Complex', status: 'planned',
-    x: -720, z: -150, padRadius: 120, padHeight: 28, padFalloff: 70, boundaryRadius: 200,
-    description: 'Isolated detention block with exercise yard and guard towers.',
-  },
-  {
-    id: 'weapons-research', name: 'Weapons Research Facility', status: 'planned',
-    x: 40, z: -900, padRadius: 140, padHeight: 16, padFalloff: 70, boundaryRadius: 220,
-    description: 'Northern coastal laboratory complex with test range and secure vault.',
+    id: 'comms', name: 'Communications Array', status: 'playable',
+    x: -10, z: 170, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 70,
+    description: 'Radome, lattice masts and satellite uplinks on the north-west of the plateau.',
   },
 ];
 

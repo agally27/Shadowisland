@@ -48,3 +48,21 @@ export function rotateXZ(x: number, z: number, yaw: number): Vec2 {
   const s = Math.sin(yaw);
   return { x: x * c + z * s, z: -x * s + z * c };
 }
+
+/**
+ * Signed distance from (px, pz) to a closed polygon: positive inside,
+ * negative outside (metres).
+ */
+export function sdPolygon(px: number, pz: number, pts: ReadonlyArray<readonly [number, number]>): number {
+  let d2 = Infinity;
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i]!;
+    const b = pts[j]!;
+    const c = closestOnSegment(px, pz, a[0], a[1], b[0], b[1]);
+    if (c.dist2 < d2) d2 = c.dist2;
+    if ((a[1] > pz) !== (b[1] > pz) && px < ((b[0] - a[0]) * (pz - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  const d = Math.sqrt(d2);
+  return inside ? d : -d;
+}

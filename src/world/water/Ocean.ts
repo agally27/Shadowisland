@@ -73,10 +73,13 @@ export class Ocean {
     const p = new THREE.Vector3();
     let placed = 0;
     for (let attempt = 0; attempt < count * 20 && placed < count; attempt++) {
+      // Floes drift in a ring around the island's centre of mass, starting a
+      // little offshore so the near-shore water stays open and dark.
+      const c = sampler.island.centre ?? { x: 0, z: 0, radius: 850 };
       const a = rng.next() * Math.PI * 2;
-      const r = 850 + rng.next() * 700;
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
+      const r = c.radius + 120 + rng.next() * 700;
+      const x = c.x + Math.cos(a) * r;
+      const z = c.z + Math.sin(a) * r;
       const ground = sampler.naturalHeight(x, z, false);
       if (ground > seaLevel - 2.5) continue;
       const size = 2 + Math.pow(rng.next(), 3) * 18;

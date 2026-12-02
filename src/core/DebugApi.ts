@@ -44,6 +44,8 @@ export interface ShadowIslandDebugApi {
   /** Number of live footprint decals. */
   footprints(): number;
   searchlights(): Array<{ id: string; lamp: number[]; dir: number[]; tracking: boolean }>;
+  /** Fix the camera at a world pose looking at a target (null restores the follow camera). */
+  viewFrom(position: number[] | null, target?: number[]): void;
 }
 
 declare global {
@@ -131,6 +133,11 @@ export function installDebugApi(game: Game): void {
       g.holdPosition(x, z, game.world.groundHeight(x, z), heading);
     },
     footprints: () => game.footprints?.count ?? 0,
+    viewFrom: (position, target = [0, 0, 0]) => {
+      game.cameraOverride = position
+        ? { position: new THREE.Vector3(position[0], position[1], position[2]), target: new THREE.Vector3(target[0], target[1], target[2]) }
+        : null;
+    },
     searchlights: () =>
       game.ai.searchlights.map((s) => ({ id: s.id, lamp: s.lampWorld.toArray(), dir: s.direction.toArray(), tracking: s.tracking })),
     sceneStats: () => {

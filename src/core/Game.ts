@@ -10,7 +10,7 @@ import { PerformanceMonitor } from './PerformanceMonitor';
 import { GameLoop } from './GameLoop';
 import { QUALITY_PRESETS, type QualityLevel } from '../config/quality';
 import { CAMERA_CONFIG } from '../config/gameConfig';
-import { HELIPORT_SPAWN, HELIPORT_STRUCTURES } from '../config/world/heliportLayout';
+import { HELIPORT_SPAWN } from '../config/world/heliportLayout';
 import { getZone } from '../config/world/zones';
 import { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { World } from '../world/World';
@@ -67,6 +67,8 @@ export class Game {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(62, 1, CAMERA_CONFIG.near, CAMERA_CONFIG.far);
   readonly perf = new PerformanceMonitor();
+  /** Debug/capture: fixed camera pose that replaces the follow camera while set. */
+  cameraOverride: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
   readonly assets = new AssetManager();
   pipeline!: RenderPipeline;
   physics!: PhysicsWorld;
@@ -177,8 +179,6 @@ export class Game {
       // Keep the insertion point and its view line toward the compound clear of trees.
       [
         { x: spawnX, z: spawnZ, r: 10 },
-        // Cabins on the ridge keep a clearing around them.
-        ...HELIPORT_STRUCTURES.filter((st) => st.type === 'cabin').map((st) => ({ x: zone.x + st.x, z: zone.z + st.z, r: 11 })),
         { x: spawnX - Math.sin(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, z: spawnZ - Math.cos(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, r: 9 },
       ],
     );
@@ -509,6 +509,10 @@ export class Game {
       this.tpCamera.update(dt, {
         position: this.player.position, crouched: this.player.crouched, running: this.player.running, facing: this.player.controller.facing,
       });
+      if (this.cameraOverride) {
+        this.camera.position.copy(this.cameraOverride.position);
+        this.camera.lookAt(this.cameraOverride.target);
+      }
     } else if (this.state === 'menu') {
       this.ai.update(dt, NO_TARGET, () => 0);
       this.physics.step(dt);

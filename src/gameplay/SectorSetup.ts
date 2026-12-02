@@ -9,6 +9,7 @@ import type { AISystem } from '../ai/AISystem';
 import type { InteractionSystem, Interactable } from './InteractionSystem';
 import type { Inventory } from './Inventory';
 import { HELIPORT_CAMERAS, HELIPORT_GUARDS, HELIPORT_SEARCHLIGHTS } from '../config/world/heliportLayout';
+import { PERIMETER_CAMERAS, PERIMETER_SEARCHLIGHTS } from '../config/world/facilityLayout';
 import { createSoldier } from '../characters/ProceduralSoldier';
 import { Guard } from '../ai/Guard';
 import { Searchlight } from '../ai/Searchlight';
@@ -114,16 +115,20 @@ export class HeliportSector {
       ai.guards.push(new Guard(placement, origin, visual, physics, ai.sharedController, world.groundHeight));
     }
 
-    for (const cfg of HELIPORT_SEARCHLIGHTS) {
+    // Perimeter tower searchlights: only the one sweeping the cove gully gets a
+    // real spotlight (the rest are beam + ground-pool only) to bound light cost.
+    const searchlights = [...HELIPORT_SEARCHLIGHTS, ...PERIMETER_SEARCHLIGHTS];
+    for (const cfg of searchlights) {
+      const realSpot = quality.dynamicSpotLights && (HELIPORT_SEARCHLIGHTS.includes(cfg) || cfg.id === 'sl-pt-south-west');
       const mount = world.structures.get(cfg.towerId)?.anchors['searchlight'];
       if (!mount) {
         console.warn(`[Sector] searchlight ${cfg.id}: tower ${cfg.towerId} not found`);
         continue;
       }
-      ai.searchlights.push(new Searchlight(cfg, mount, materials, physics, quality.dynamicSpotLights, scene));
+      ai.searchlights.push(new Searchlight(cfg, mount, materials, physics, realSpot, scene));
     }
 
-    for (const cfg of HELIPORT_CAMERAS) {
+    for (const cfg of [...HELIPORT_CAMERAS, ...PERIMETER_CAMERAS]) {
       const cam = new SecurityCamera(cfg, origin, world.groundHeight(zone.x + cfg.x, zone.z + cfg.z), materials, physics);
       scene.add(cam.root);
       ai.cameras.push(cam);

@@ -3,7 +3,7 @@
  * a full dynamic day/night cycle only needs to interpolate preset keyframes.
  */
 export type TimeOfDayId = 'day' | 'dawn' | 'overcast' | 'dusk' | 'night';
-export type WeatherId = 'clear' | 'snow' | 'blizzard';
+export type WeatherId = 'clear' | 'snow' | 'gale' | 'blizzard';
 
 export interface TimeOfDayPreset {
   label: string;
@@ -121,31 +121,32 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     gradeHighlight: 0xf2f6fa,
     gradeShadow: 0xd0dcec,
   },
+  /** Default: late afternoon sliding into dusk — cold blue-grey with a faint low sun. */
   dusk: {
     label: 'Arctic Dusk',
-    sunElevation: 7,
+    sunElevation: 6,
     sunAzimuth: 235,
-    sunColor: 0xff9e6b,
-    sunIntensity: 1.9,
-    skyZenith: 0x223552,
-    skyHorizon: 0xb7848a,
-    skyGround: 0x6c7484,
-    sunGlow: 0xff8a50,
-    hemiSky: 0x7f92b3,
-    hemiGround: 0x3c4250,
-    hemiIntensity: 0.85,
-    envIntensity: 0.6,
-    fogColor: 0x6f7c93,
-    fogDensity: 0.0024,
-    exposure: 1.05,
+    sunColor: 0xf2b48e,
+    sunIntensity: 1.15,
+    skyZenith: 0x25344d,
+    skyHorizon: 0x8a95a8,
+    skyGround: 0x5c6677,
+    sunGlow: 0xcf9677,
+    hemiSky: 0x7b8cab,
+    hemiGround: 0x353c4a,
+    hemiIntensity: 0.9,
+    envIntensity: 0.55,
+    fogColor: 0x6a778b,
+    fogDensity: 0.0022,
+    exposure: 0.98,
     artificialLights: true,
     visibility: 0.75,
-    industrialLight: 0.85,
-    snowBrightness: 0.85,
-    mist: 0.45,
-    aurora: 0.25,
-    gradeHighlight: 0xfff0e8,
-    gradeShadow: 0xc8d4f4,
+    industrialLight: 0.95,
+    snowBrightness: 0.82,
+    mist: 0.18,
+    aurora: 0,
+    gradeHighlight: 0xeef0fa,
+    gradeShadow: 0xb9c8ea,
   },
   night: {
     label: 'Polar Night',
@@ -188,6 +189,8 @@ export interface WeatherPreset {
 export const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
   clear: { label: 'Light Flurries', snowIntensity: 0.25, fallSpeed: 0.9, windStrength: 0.25, fogMultiplier: 0.65, visibility: 1 },
   snow: { label: 'Snowfall', snowIntensity: 1, fallSpeed: 1.2, windStrength: 0.55, fogMultiplier: 1, visibility: 0.85 },
+  /** Default: heavy, wind-driven snowfall that still leaves the facility readable. */
+  gale: { label: 'Wind-driven Snow', snowIntensity: 1.5, fallSpeed: 1.7, windStrength: 1.15, fogMultiplier: 1.35, visibility: 0.72 },
   blizzard: { label: 'Blizzard', snowIntensity: 1.8, fallSpeed: 2.4, windStrength: 1.5, fogMultiplier: 2.4, visibility: 0.55 },
 };
 

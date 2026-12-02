@@ -37,7 +37,17 @@ export type StructureType =
   | 'supplyTent'
   | 'ammoCrates'
   | 'cabin'
-  | 'apc';
+  | 'apc'
+  | 'perimeterWall'
+  | 'gatehouse'
+  | 'cctvPost'
+  | 'researchBlock'
+  | 'warehouse'
+  | 'powerHouse'
+  | 'stairs'
+  | 'pier'
+  | 'patrolBoat'
+  | 'raidingCraft';
 
 export type StructureParams = Record<string, number | string | boolean>;
 
@@ -153,9 +163,6 @@ export const HELIPORT_STRUCTURES: readonly StructurePlacement[] = [
   // Armour in the motor pool.
   { type: 'apc', x: -60, z: 52, rotation: 90 },
   { type: 'apc', x: 36, z: -48, rotation: 0 },
-  // Trappers' cabins on the insertion ridge (outside the wire).
-  { id: 'cabin-west', type: 'cabin', x: 150, z: 176, rotation: 300 },
-  { id: 'cabin-east', type: 'cabin', x: 181, z: 184, rotation: 330, params: { width: 5.6, depth: 4.6 } },
 
   // Industrial floodlighting over the pads.
   { type: 'floodMast', x: -20, z: 30 },
@@ -215,24 +222,6 @@ export const HELIPORT_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'lampPost', x: -60, z: 46, rotation: 0 },
 ];
 
-/** Low-detail silhouettes for other zones (zone-local coordinates). */
-export const LANDMARK_STRUCTURES: Readonly<Record<string, readonly StructurePlacement[]>> = {
-  'submarine-docks': [
-    { type: 'penHall', x: -30, z: 10, rotation: 80 },
-    { type: 'crane', x: -40, z: -40, rotation: 0 },
-    { type: 'crane', x: -45, z: 55, rotation: 40 },
-    { type: 'submarine', x: -110, z: 20, y: -4.2, rotation: 80 },
-    { type: 'fuelTank', x: 40, z: -50, params: { radius: 7, height: 10 } },
-    { type: 'fuelTank', x: 58, z: -50, params: { radius: 7, height: 10 } },
-  ],
-  'comms-radar': [
-    { type: 'radome', x: 0, z: 0, params: { radius: 11 } },
-    { type: 'radome', x: 30, z: 18, params: { radius: 7 } },
-    { type: 'commsMast', x: -25, z: 10, params: { height: 48 } },
-    { type: 'commsMast', x: -20, z: -25, params: { height: 36 } },
-  ],
-};
-
 export const HELIPORT_GUARDS: readonly GuardPlacement[] = [
   {
     id: 'g-east-fence', mode: 'pingpong', walkSpeed: 1.4, pauseChance: 0.5,
@@ -258,7 +247,14 @@ export const HELIPORT_GUARDS: readonly GuardPlacement[] = [
   {
     id: 'g-outer-track', mode: 'pingpong', walkSpeed: 1.3, pauseChance: 0.6,
     perception: { range: 26, detectionRadius: 6 },
-    route: [{ x: 116, z: 12, wait: 4 }, { x: 180, z: 40 }, { x: 246, z: 88, wait: 5 }],
+    route: [{ x: 116, z: 12, wait: 4 }, { x: 176, z: 14 }, { x: 196, z: 60, wait: 5 }],
+  },
+  // Main gate sentry (inside the gatehouse, watching the service road).
+  { id: 'g-main-gate', mode: 'stationary', route: [{ x: 214, z: 26 }], facing: 82, perception: { range: 30, fovDeg: 90 } },
+  // West wall patrol: walks the inside of the wall above the cove approach.
+  {
+    id: 'g-west-wall', mode: 'pingpong', walkSpeed: 1.3, pauseChance: 0.6,
+    route: [{ x: -150, z: -40, wait: 4 }, { x: -158, z: 40 }, { x: -136, z: 96, wait: 5 }],
   },
 ];
 
@@ -273,7 +269,8 @@ export const HELIPORT_CAMERAS: readonly CameraPlacement[] = [
 ];
 
 /**
- * Player insertion point (zone-local) and initial facing (deg, 0 = north):
- * on the ridge south-east of the base, overlooking the compound.
+ * Player insertion point (heliport-zone-local) and initial facing (deg, 0 = north):
+ * on the shingle of the landing cove beside the beached insertion craft, with
+ * the walled facility on the plateau above to the north-east.
  */
-export const HELIPORT_SPAWN = { x: 164, z: 168, facing: 316 } as const;
+export const HELIPORT_SPAWN = { x: -298, z: 262, facing: 42 } as const;

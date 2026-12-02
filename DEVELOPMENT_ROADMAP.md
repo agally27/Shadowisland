@@ -74,6 +74,15 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - ✅ APCs, log cabins, yellow tarp accents
 - 🟡 Still procedural art: true parity with the reference images needs authored, scanned or PBR assets (see v0.4 art pass)
 
+## Blacksite geography & art-direction correction ✅ / 🟡
+- ✅ Coastline from an outline polygon (headlands, bays, a dock inlet, the SW landing cove), cliffs, a rocky shore and sparse sea stacks
+- ✅ Moderate rim hills and a flat upper plateau for the facility; a concave gully that opens the beach-to-facility sight line
+- ✅ Layered perimeter: a contour-following concrete wall with razor wire, an outer fence, 7 towers, 4 tower searchlights, 6 CCTV posts, a reinforced gatehouse and a SW gate
+- ✅ Directorate Research Block, warehouses, vehicle sheds, power house, comms array, pier and patrol boat, insertion craft, and concrete stairs on the cove path
+- ✅ Service road switchbacks from the dock; cove footpath (max grade 22%)
+- ✅ Arctic Dusk with wind-driven snow as the default; no trees inside the fence; sea ice ring centred on the island
+- 🟡 The research block, warehouses and power house are exterior-only (interiors planned for v0.6)
+
 ## Next: v0.4 Vertical-slice quality
 
 1. **Real-hardware performance pass.** Profile on mid-range and high-end GPUs. Tune shadow distance and cascades, vegetation density per quality, and LOD distances. Add per-instance tree LOD (impostors or billboards beyond about 300 m) and move vegetation cell building to a Web Worker.

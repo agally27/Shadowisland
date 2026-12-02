@@ -1,0 +1,196 @@
+import type { StructurePlacement, CameraPlacement, SearchlightPlacement } from './heliportLayout';
+
+/**
+ * Blacksite facility layout outside the inner heliport compound.
+ * Coordinates are WORLD (zone 'island' sits at the origin) unless the export
+ * says otherwise. Perimeter segments are generated from the contour-following
+ * polyline below, with gate gaps.
+ */
+
+/** Outer perimeter (concrete wall line), following the plateau edge. */
+export const PERIMETER: ReadonlyArray<readonly [number, number]> = [
+  [-60, 215], [-48, 150], [40, 112], [120, 98], [210, 108], [292, 132], [332, 200], [346, 290], [350, 380],
+  [342, 432], [300, 505], [200, 545], [90, 548], [10, 522], [-30, 480], [-58, 400], [-66, 300],
+];
+
+/** Gate openings on the perimeter: centre and clear width (m). */
+export const PERIMETER_GATES = [
+  { id: 'main-gate', x: 346.6, z: 402, width: 12 },
+  { id: 'sw-gate', x: -21, z: 489.4, width: 6 },
+] as const;
+
+/** Outer fence line: perimeter offset outward (metres). */
+export const OUTER_FENCE_OFFSET = 8;
+
+/** Towers on perimeter corners (id → vertex). */
+export const PERIMETER_TOWERS: ReadonlyArray<{ id: string; x: number; z: number }> = [
+  { id: 'pt-north', x: 40, z: 112 },
+  { id: 'pt-north-east', x: 292, z: 132 },
+  { id: 'pt-east', x: 346, z: 290 },
+  { id: 'pt-south-east', x: 300, z: 505 },
+  { id: 'pt-south', x: 90, z: 548 },
+  { id: 'pt-west', x: -58, z: 400 },
+  // Overlooks the cove gully: the first thing the operative sees from the beach.
+  { id: 'pt-south-west', x: -30, z: 480 },
+  { id: 'pt-north-west', x: -48, z: 150 },
+];
+
+/** Polygon centroid (for facing towers / cameras outward). */
+const CX = 140;
+const CZ = 330;
+
+function outwardHeading(x: number, z: number): number {
+  return ((Math.atan2(x - CX, -(z - CZ)) * 180) / Math.PI + 360) % 360;
+}
+
+function offsetPolygon(pts: ReadonlyArray<readonly [number, number]>, d: number): Array<[number, number]> {
+  return pts.map((p, i) => {
+    const a = pts[(i - 1 + pts.length) % pts.length]!;
+    const b = pts[(i + 1) % pts.length]!;
+    // Average outward normal of the two adjacent edges (polygon is clockwise in screen space).
+    const n1 = [p[1] - a[1], -(p[0] - a[0])];
+    const n2 = [b[1] - p[1], -(b[0] - p[0])];
+    const l1 = Math.hypot(n1[0]!, n1[1]!);
+    const l2 = Math.hypot(n2[0]!, n2[1]!);
+    let nx = n1[0]! / l1 + n2[0]! / l2;
+    let nz = n1[1]! / l1 + n2[1]! / l2;
+    const l = Math.hypot(nx, nz) || 1;
+    nx /= l;
+    nz /= l;
+    // Ensure it points away from the centroid.
+    if (nx * (p[0] - CX) + nz * (p[1] - CZ) < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    return [p[0] + nx * d, p[1] + nz * d];
+  });
+}
+
+/** Split a closed polyline into segments, leaving gaps at gates. */
+function segmentsWithGaps(
+  pts: ReadonlyArray<readonly [number, number]>,
+  gates: ReadonlyArray<{ x: number; z: number; width: number }>,
+  gateReach: number,
+): Array<[number, number, number, number]> {
+  const out: Array<[number, number, number, number]> = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!;
+    const b = pts[(i + 1) % pts.length]!;
+    let segs: Array<[number, number, number, number]> = [[a[0], a[1], b[0], b[1]]];
+    for (const g of gates) {
+      const next: Array<[number, number, number, number]> = [];
+      for (const [ax, az, bx, bz] of segs) {
+        const len = Math.hypot(bx - ax, bz - az);
+        const t = ((g.x - ax) * (bx - ax) + (g.z - az) * (bz - az)) / (len * len);
+        const px = ax + (bx - ax) * t;
+        const pz = az + (bz - az) * t;
+        if (t > 0 && t < 1 && Math.hypot(px - g.x, pz - g.z) < gateReach) {
+          const h = g.width / 2 / len;
+          next.push([ax, az, ax + (bx - ax) * (t - h), az + (bz - az) * (t - h)]);
+          next.push([ax + (bx - ax) * (t + h), az + (bz - az) * (t + h), bx, bz]);
+        } else {
+          next.push([ax, az, bx, bz]);
+        }
+      }
+      segs = next;
+    }
+    out.push(...segs);
+  }
+  return out;
+}
+
+export const OUTER_FENCE: ReadonlyArray<readonly [number, number]> = offsetPolygon(PERIMETER, OUTER_FENCE_OFFSET);
+
+/** Island-wide structures (zone 'island', world coordinates). */
+export const ISLAND_STRUCTURES: readonly StructurePlacement[] = [
+  // Layer 1: contour-following reinforced concrete wall with razor wire.
+  ...segmentsWithGaps(PERIMETER, PERIMETER_GATES, 6).map(([ax, az, bx, bz]): StructurePlacement => ({
+    type: 'perimeterWall', x: ax, z: az, params: { toX: bx, toZ: bz, height: 3.6 },
+  })),
+  // Layer 2: outer security fence with barbed wire (gaps at the gates).
+  ...segmentsWithGaps(OUTER_FENCE, PERIMETER_GATES.map((g) => ({ ...g, width: g.width + 6 })), 14).map(
+    ([ax, az, bx, bz]): StructurePlacement => ({ type: 'fence', x: ax, z: az, params: { toX: bx, toZ: bz, height: 3.8 } }),
+  ),
+  // Guard towers on the perimeter corners, facing outward.
+  ...PERIMETER_TOWERS.map((t): StructurePlacement => ({ id: t.id, type: 'watchtower', x: t.x, z: t.z, rotation: outwardHeading(t.x, t.z) })),
+  // Reinforced gates.
+  { id: 'main-gate', type: 'gatehouse', x: 346.6, z: 402, rotation: 82, params: { width: 12 } },
+  { id: 'sw-gate', type: 'securityGate', x: -21, z: 489.4, rotation: 136, params: { width: 6 } },
+  // Logistics: warehouses and vehicle sheds along the service road.
+  { id: 'warehouse-a', type: 'warehouse', x: 300, z: 250, rotation: 0, params: { width: 48, depth: 24 } },
+  { id: 'warehouse-b', type: 'warehouse', x: 284, z: 182, rotation: 20, params: { width: 40, depth: 22 } },
+  { id: 'vehicle-sheds', type: 'vehicleGarage', x: 302, z: 330, rotation: 270 },
+  { type: 'truck', x: 262, z: 236, rotation: 120, params: { variant: 0, paint: 1 } },
+  { type: 'truck', x: 318, z: 288, rotation: 0, params: { variant: 0, paint: 0 } },
+  { type: 'apc', x: 318, z: 362, rotation: 180 },
+  // Utilities: power house with stacks; fuel bowser.
+  { id: 'power-house', type: 'powerHouse', x: -18, z: 262, rotation: 90 },
+  { type: 'fuelTank', x: 6, z: 300, params: { radius: 4, height: 6 } },
+  { type: 'fuelTank', x: 6, z: 314, params: { radius: 4, height: 6 } },
+  // Concrete stair flight on the steepest stretch of the cove path.
+  { id: 'cove-stairs', type: 'stairs', x: -64, z: 515, params: { toX: -37, toZ: 497, width: 2.4 } },
+  // Perimeter floodlights and CCTV posts.
+  { type: 'floodMast', x: 330, z: 398 },
+  { type: 'floodMast', x: 4, z: 470 },
+  { type: 'floodMast', x: -36, z: 494 },
+  { type: 'floodMast', x: 200, z: 130 },
+  ...[[166, 106], [339, 245], [246, 520], [-62, 350], [330, 466], [-40, 180]].map(([x, z]): StructurePlacement => ({
+    type: 'cctvPost', x: x!, z: z!, rotation: outwardHeading(x!, z!),
+  })),
+];
+
+/** Research complex (zone 'research', local to its centre). */
+export const RESEARCH_STRUCTURES: readonly StructurePlacement[] = [
+  { id: 'research-block', type: 'researchBlock', x: 0, z: 0, rotation: 0 },
+  { type: 'floodMast', x: -66, z: 44 },
+  { type: 'floodMast', x: 66, z: 44 },
+  { type: 'jerseyBarrier', x: -8, z: 44, rotation: 0 },
+  { type: 'jerseyBarrier', x: 16, z: 44, rotation: 0 },
+  { type: 'truck', x: 72, z: 20, rotation: 0, params: { variant: 0, paint: 1 } },
+];
+
+/** Communications array (zone 'comms'). */
+export const COMMS_STRUCTURES: readonly StructurePlacement[] = [
+  { type: 'radome', x: -15, z: 5, params: { radius: 8 } },
+  { type: 'commsMast', x: 15, z: -25, params: { height: 34 } },
+  { type: 'commsMast', x: -30, z: 35, params: { height: 26 } },
+  { type: 'satDish', x: 25, z: 18, rotation: 200, params: { radius: 3.4 } },
+  { type: 'satDish', x: 40, z: 30, rotation: 170, params: { radius: 2.6 } },
+  { type: 'generator', x: 10, z: 40, rotation: 0 },
+];
+
+/** Service dock (zone 'service-dock'). */
+export const DOCK_STRUCTURES: readonly StructurePlacement[] = [
+  { id: 'pier', type: 'pier', x: 16, z: 0, rotation: 90, params: { length: 44 } },
+  { type: 'patrolBoat', x: 42, z: 9, y: -0.2, rotation: 90 },
+  { type: 'container', x: -8, z: -14, rotation: 10, params: { color: 2 } },
+  { type: 'container', x: -6, z: -10.5, rotation: 8, params: { color: 0 } },
+  { type: 'crateStack', x: 4, z: 14, rotation: 30 },
+  { type: 'lampPost', x: 14, z: -6, rotation: 90 },
+];
+
+/** Landing cove (zone 'landing-cove'): the insertion point. */
+export const COVE_STRUCTURES: readonly StructurePlacement[] = [
+  { id: 'insertion-craft', type: 'raidingCraft', x: -4, z: 16, rotation: 40 },
+];
+
+/** Extra searchlights on perimeter towers (mounted via tower ids). */
+export const PERIMETER_SEARCHLIGHTS: readonly SearchlightPlacement[] = [
+  { id: 'sl-pt-east', towerId: 'pt-east', sweepCenterDeg: 100, sweepRangeDeg: 90, sweepSpeed: 0.16, pitchDeg: -14 },
+  { id: 'sl-pt-south', towerId: 'pt-south', sweepCenterDeg: 190, sweepRangeDeg: 100, sweepSpeed: 0.14, pitchDeg: -14 },
+  { id: 'sl-pt-south-west', towerId: 'pt-south-west', sweepCenterDeg: 222, sweepRangeDeg: 60, sweepSpeed: 0.12, pitchDeg: -15 },
+  { id: 'sl-pt-west', towerId: 'pt-west', sweepCenterDeg: 250, sweepRangeDeg: 100, sweepSpeed: 0.15, pitchDeg: -15 },
+  { id: 'sl-pt-north', towerId: 'pt-north', sweepCenterDeg: 350, sweepRangeDeg: 90, sweepSpeed: 0.13, pitchDeg: -14 },
+];
+
+/** Perimeter CCTV (heliport-zone-local coordinates, as cameras expect). */
+export const PERIMETER_CAMERAS: readonly CameraPlacement[] = [
+  [166, 106], [339, 245], [246, 520], [-62, 350], [330, 466], [-40, 180],
+].map(([x, z], i) => ({
+  id: `cam-perimeter-${i}`,
+  x: x! - 120,
+  z: z! - 380,
+  height: 5.6,
+  sweepCenterDeg: outwardHeading(x!, z!),
+  sweepRangeDeg: 70,
+}));

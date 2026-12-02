@@ -2,7 +2,20 @@ import * as THREE from 'three';
 import { COLLISION_STREAMING, ISLAND_CONFIG } from '../config/world/island';
 import { ZONES, getZone, type ZoneConfig } from '../config/world/zones';
 import { ROADS } from '../config/world/roads';
-import { HELIPORT_GUARDS, HELIPORT_STRUCTURES, LANDMARK_STRUCTURES, type StructurePlacement } from '../config/world/heliportLayout';
+import { HELIPORT_GUARDS, HELIPORT_STRUCTURES, type StructurePlacement } from '../config/world/heliportLayout';
+import { COMMS_STRUCTURES, COVE_STRUCTURES, DOCK_STRUCTURES, ISLAND_STRUCTURES, OUTER_FENCE, RESEARCH_STRUCTURES } from '../config/world/facilityLayout';
+import { sdPolygon } from '../utils/math';
+
+/** True within the central band of a configured beach-to-plateau gully. */
+function inGully(x: number, z: number): boolean {
+  for (const g of ISLAND_CONFIG.gullies ?? []) {
+    const gx = g.to[0] - g.from[0];
+    const gz = g.to[1] - g.from[1];
+    const u = Math.max(0, Math.min(1, ((x - g.from[0]) * gx + (z - g.from[1]) * gz) / (gx * gx + gz * gz)));
+    if (Math.hypot(x - g.from[0] - gx * u, z - g.from[1] - gz * u) < g.width * 0.6) return true;
+  }
+  return false;
+}
 import { scatterDebris } from './structures/Debris';
 import type { QualityPreset } from '../config/quality';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
@@ -89,7 +102,9 @@ export class World {
     const everywhere = { minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity };
     this.vegetation = new VegetationSystem(
       this.sampler, deps.materials, deps.physics, everywhere,
-      (x, z) => this.clearings.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r),
+      // No trees inside the facility's outer fence (plus a cleared security strip).
+      // Gullies stay bare so the beach keeps its view of the facility.
+      (x, z) => sdPolygon(x, z, OUTER_FENCE) > -10 || inGully(x, z) || this.clearings.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r),
       ISLAND_CONFIG.halfSize, ISLAND_CONFIG.seed,
     );
     this.vegetation.setDistances(deps.quality.vegetationDistance, deps.quality.vegetationHighDetailDistance);
@@ -97,14 +112,18 @@ export class World {
     this.zones = new ZoneManager(ZONES, deps.events);
 
     const playableBuilder = new StructureBuilder(this.sampler, deps.physics, deps.materials, deps.assets, ISLAND_CONFIG.seed);
-    const landmarkBuilder = new StructureBuilder(this.sampler, null, deps.materials, deps.assets, ISLAND_CONFIG.seed + 1);
     const add = (zoneId: string, placements: readonly StructurePlacement[], builder: StructureBuilder) => {
       const p = new StructureZoneProvider(zoneId, getZone(zoneId), placements, builder, this.group);
       this.providers.push(p);
       this.zones.register(p);
     };
     add('heliport', HELIPORT_STRUCTURES, playableBuilder);
-    for (const [zoneId, placements] of Object.entries(LANDMARK_STRUCTURES)) add(zoneId, placements, landmarkBuilder);
+    // Blacksite: the walled facility, research block, comms array, dock and insertion cove.
+    add('island', ISLAND_STRUCTURES, playableBuilder);
+    add('research', RESEARCH_STRUCTURES, playableBuilder);
+    add('comms', COMMS_STRUCTURES, playableBuilder);
+    add('service-dock', DOCK_STRUCTURES, playableBuilder);
+    add('landing-cove', COVE_STRUCTURES, playableBuilder);
   }
 
   /** Build everything needed before play, reporting progress 0..1. */

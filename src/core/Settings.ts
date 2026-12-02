@@ -16,7 +16,7 @@ export interface GameSettings {
   weather: WeatherId;
 }
 
-const STORAGE_KEY = 'shadow-island.settings.v1';
+const STORAGE_KEY = 'shadow-island.settings.v2';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   quality: 'high',
@@ -26,8 +26,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   masterVolume: 0.7,
   showPerformance: false,
   showControls: true,
-  timeOfDay: 'day',
-  weather: 'snow',
+  timeOfDay: 'dusk',
+  weather: 'gale',
 };
 
 function sanitize(raw: Partial<GameSettings>): GameSettings {

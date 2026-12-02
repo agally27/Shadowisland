@@ -14,7 +14,8 @@ test.describe('boot & rendering', () => {
     expect(info.calls).toBeGreaterThan(20);
     expect(info.triangles).toBeGreaterThan(50_000);
     const structures = await page.evaluate(() => window.__shadowIsland!.structures());
-    expect(structures).toEqual(expect.arrayContaining(['hangar-1', 'control-tower', 'ops-office', 'tower-se', 'hq', 'garage', 'gate-south', 'gate-north']));
+    expect(structures).toEqual(expect.arrayContaining(['hangar-1', 'control-tower', 'ops-office', 'tower-se', 'hq', 'garage', 'gate-south', 'gate-north',
+      'research-block', 'main-gate', 'sw-gate', 'pt-west', 'power-house', 'insertion-craft', 'cove-stairs']));
     expect(await page.evaluate(() => window.__shadowIsland!.assetErrors())).toEqual([]);
     await page.screenshot({ path: 'test-results/menu.png' });
     expect(errors).toEqual([]);
@@ -110,25 +111,47 @@ test.describe('player', () => {
   test('collision streams across the island: grounded far from the base', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // ~450 m west of the heliport, outside the pinned collision area.
-    await teleport(page, -300, 300, 90);
+    // In the cove gully ~390 m from the heliport, outside the pinned collision area.
+    await teleport(page, -200, 600, 90);
     await holdKey(page, 'KeyW', 25);
     const p = await player(page);
     expect(p.grounded).toBe(true);
     expect(Math.abs(p.y - p.ground)).toBeLessThan(0.4);
-    expect(p.x).toBeGreaterThan(-297);
+    expect(p.x).toBeGreaterThan(-197);
+  });
+
+  test('the perimeter wall blocks the player', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // In the patrol strip between the outer fence and the west wall (wall face at x ≈ -63.6).
+    await teleport(page, -68, 330, 90);
+    await holdKey(page, 'KeyW', 30);
+    const p = await player(page);
+    expect(p.x).toBeGreaterThan(-66.5); // walked up to the wall
+    expect(p.x).toBeLessThan(-63.6); // but not through it
+  });
+
+  test('the facility is visible above the landing cove', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    await teleport(page, -178, 642, 42);
+    await frames(page, 4);
+    const p = await player(page);
+    // From eye height on the beach to just above the south-west corner of the wall.
+    const hit = await page.evaluate((y) => window.__shadowIsland!.lineOfSight([-178, y, 642], [-30, 41, 480]), p.ground + 1.7);
+    expect(hit).toBeNull();
   });
 
   test('the freezing sea blocks the player at the coast', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // South coast below the heliport; deep water begins near z = 770.
-    await teleport(page, 100, 745, 180);
+    // The landing-cove beach; the shingle shelves into deep water south of z ≈ 665.
+    await teleport(page, -178, 642, 180);
     await page.keyboard.down('ShiftLeft');
     await holdKey(page, 'KeyW', 30);
     await page.keyboard.up('ShiftLeft');
     const p = await player(page);
-    expect(p.z).toBeGreaterThan(750); // moved toward the sea
+    expect(p.z).toBeGreaterThan(646); // moved toward the sea
     expect(p.ground).toBeGreaterThan(-1.2); // but never into deep water
   });
 
@@ -295,7 +318,7 @@ test.describe('enemy AI', () => {
   test('guards patrol their routes', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page, true);
-    await teleport(page, HZ.x + 150, HZ.z + 160, 0); // far away, out of sight
+    await teleport(page, -178, 642, 0); // down on the cove beach, far out of sight
     const a = await page.evaluate(() => window.__shadowIsland!.guards());
     await frames(page, 40);
     const b = await page.evaluate(() => window.__shadowIsland!.guards());

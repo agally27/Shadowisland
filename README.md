@@ -2,6 +2,12 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
+> **Blacksite geography and art-direction correction.** The island has been reshaped and the installation rebuilt around a contemporary research facility:
+> - **Island:** a compact, irregular rocky island ringed by cliffs, headlands and sea stacks. Moderate hills sit on the outer edges, and a broad, flat upper plateau carries the facility. There are no giant mountains.
+> - **Facility:** a layered perimeter that follows the plateau contours: a reinforced concrete wall with razor wire, an outer security fence, seven guard towers with searchlights, CCTV posts and a reinforced main gatehouse. Inside are the Directorate Research Block (a large concrete government research building), the heliport compound, warehouses, vehicle sheds, a power house with stacks, a comms array, and a service road climbing from a pier with a patrol boat.
+> - **Start:** you land on the shingle of a south-west cove beside your insertion craft, with the facility visible on the plateau above. A gully, a footpath and a concrete stair flight lead up to the wall.
+> - **Atmosphere:** the default is now late-afternoon **Arctic Dusk** (cold blue-grey) with heavy **wind-driven snow**.
+>
 > **Visual-direction pass (after build 0.3).** The art direction now follows a set of reference images:
 > - **Arctic Day** is the default look: pale blue haze, a cool colour grade, dark exposed rock with snow on the ledges, and crag outcrops.
 > - **Night:** an aurora borealis, visible floodlight shafts, guard torch beams and ground mist.
@@ -65,8 +71,8 @@ Useful for testing and support:
 | Parameter | Values |
 | --- | --- |
 | `quality` | `low`, `medium`, `high`, `ultra` (overrides the saved setting) |
-| `time` | `day` (Arctic Day, default), `dawn`, `overcast`, `dusk`, `night` |
-| `weather` | `clear`, `snow`, `blizzard` |
+| `time` | `dusk` (Arctic Dusk, default), `day`, `dawn`, `overcast`, `night` |
+| `weather` | `clear`, `snow`, `gale` (wind-driven snow, default), `blizzard` |
 | `perf` | `1` shows the performance overlay |
 | `test` | `1` is automation mode: no audio, no pause when pointer lock is lost |
 
@@ -96,7 +102,8 @@ The suite (`tests/e2e/`) covers:
 - booting without console errors and a populated 3D scene
 - switching quality, time of day and weather at runtime
 - walking, running, crouching and jumping on terrain
-- collision with a hangar wall and the perimeter fence
+- collision with a hangar wall, the heliport fence and the facility perimeter wall
+- a clear sight line from the landing beach to the facility above
 - mouse look
 - pause and resume
 - the perf overlay
@@ -148,7 +155,7 @@ tests/e2e/      Playwright tests
 
 ## Known limitations (v0.1)
 
-- **Only the Heliport has gameplay content.** The rest of the island can be explored, but the other zones are terrain, roads and landmark silhouettes only.
+- **Mission content covers the heliport compound.** The wider facility (perimeter, gates, research block, warehouses, dock, cove) is built with collision, and its tower searchlights, CCTV and three extra guards are active. The research block has no interior yet, and guards still steer without a navmesh.
 - **Buildings, vehicles and trees are still procedural placeholders.** They use bevelled panels, layered detail, branch cards and snow-cover shading, but they are not authored art. They can be replaced per asset through the manifest.
 - **Characters are procedural.** The build 0.3 soldier is far more detailed, with organic limbs, winter kit and full gait animation, but it uses rigid skinning, so there are no deforming cloth or joints. Authored rigged models plug in through the `CharacterAnimator` interface.
 - **Guards steer straight at their target** and have no navmesh. They collide with the world through the character controller but can get stuck behind large obstacles; when that happens they give up and resume patrol after a few seconds.

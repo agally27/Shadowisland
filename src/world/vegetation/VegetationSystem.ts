@@ -65,6 +65,8 @@ export class VegetationSystem {
   nearTreeCount = 0;
   private readonly tint = new THREE.Color();
   treeCount = 0;
+  /** Island-wide forest density multiplier (IslandConfig.forestDensity). */
+  private readonly density: number;
   colliderCount = 0;
   /** Positions of trees near gameplay, used by AI/perception for cover queries later. */
   readonly trunkPositions: THREE.Vector3[] = [];
@@ -79,6 +81,7 @@ export class VegetationSystem {
     private readonly seed: number,
   ) {
     this.group.name = 'vegetation';
+    this.density = sampler.island.forestDensity ?? 1;
     this.treeGeo = {
       high: Array.from({ length: VARIANTS }, (_, i) => createPineGeometry(seed + i * 17, 'high')),
       low: Array.from({ length: VARIANTS }, (_, i) => createPineGeometry(seed + i * 17, 'low')),
@@ -174,7 +177,7 @@ export class VegetationSystem {
         const z = oz + gz + rng.range(-0.45, 0.45) * TREE_SPACING;
         const forest = smoothstep(-0.32, 0.22, this.sampler.variation(x, z, 0.0055));
         const roll = rng.next();
-        if (roll > forest * 0.8 + 0.03) continue;
+        if (roll > (forest * 0.8 + 0.03) * this.density) continue;
         const s = this.sampler.sample(x, z);
         if (s.h < 2.5 || s.h > 215 || s.roadW > 0.02 || s.padW > 0.08) continue;
         if (this.exclusion(x, z)) continue;

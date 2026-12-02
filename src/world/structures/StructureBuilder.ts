@@ -68,7 +68,7 @@ export class StructureBuilder {
         return this.sampler.heightAt(wx + o.x, wz + o.z) - groundBase - (pl.y ?? 0);
       },
     };
-    const params = pl.type === 'fence' ? { ...pl.params, __x: pl.x, __z: pl.z } : (pl.params ?? {});
+    const params = pl.type === 'fence' || pl.type === 'perimeterWall' || pl.type === 'stairs' ? { ...pl.params, __x: pl.x, __z: pl.z } : (pl.params ?? {});
     const prefab = entry.build(ctx, params);
     const root = prefab.root;
     // Wind-blown snow banks around the footprint (computed in prefab-local space).
