@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { CAMERA_CONFIG } from '../config/gameConfig';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
-import { clamp, damp } from '../utils/math';
+import { clamp, damp, dampAngle } from '../utils/math';
 
 export interface CameraTarget {
   position: THREE.Vector3;
   crouched: boolean;
   running: boolean;
+  /** Body facing; the camera drifts behind it while running with an idle mouse. */
+  facing?: number;
 }
 
 /**
@@ -49,7 +51,10 @@ export class ThirdPersonCamera {
     return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
   }
 
+  private mouseIdle = 0;
+
   applyMouse(dx: number, dy: number): void {
+    if (dx !== 0 || dy !== 0) this.mouseIdle = 0;
     const s = CAMERA_CONFIG.baseMouseSensitivity * this.sensitivity;
     this.yaw -= dx * s;
     this.pitch = clamp(this.pitch - dy * s * (this.invertY ? -1 : 1), CAMERA_CONFIG.minPitch, CAMERA_CONFIG.maxPitch);
@@ -64,6 +69,10 @@ export class ThirdPersonCamera {
   update(dt: number, target: CameraTarget, exclude?: unknown): void {
     void exclude;
     const C = CAMERA_CONFIG;
+    this.mouseIdle += dt;
+    if (target.running && target.facing !== undefined && this.mouseIdle > C.autoFollowDelay) {
+      this.yaw = dampAngle(this.yaw, target.facing, C.autoFollowLambda, dt);
+    }
     const wantDistance = target.crouched ? C.crouchDistance : target.running ? C.runDistance : C.distance;
     const wantHeight = target.crouched ? C.heightCrouched : C.heightStanding;
     this.distance = damp(this.distance, wantDistance, 3, dt);

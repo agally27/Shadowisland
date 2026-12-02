@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PrefabKit, num, type PrefabBuilder } from '../PrefabKit';
 import type { MaterialLibrary } from '../../../rendering/MaterialLibrary';
+import { dressBuilding } from './details';
 
 /* -------------------------------------------------------------------------- */
 /* Vehicles                                                                   */
@@ -160,9 +161,9 @@ export const buildFloodMast: PrefabBuilder = (ctx, p) => {
 /* Buildings                                                                  */
 /* -------------------------------------------------------------------------- */
 
-function windowBand(k: PrefabKit, m: MaterialLibrary, length: number, y: number, z: number, count: number, litChance: number, alongX = true): void {
+function windowBand(k: PrefabKit, m: MaterialLibrary, length: number, y: number, z: number, count: number, litChance: number, alongX = true, offset = 0): void {
   for (let i = 0; i < count; i++) {
-    const c = -length / 2 + (i + 0.5) * (length / count);
+    const c = offset - length / 2 + (i + 0.5) * (length / count);
     const lit = k.ctx.rng.chance(litChance);
     const [x, zz] = alongX ? [c, z] : [z, c];
     const [w, d] = alongX ? [1.5, 0.08] : [0.08, 1.5];
@@ -183,13 +184,49 @@ export const buildHeadquarters: PrefabBuilder = (ctx, p) => {
   const H = 7.4;
   const low = Math.min(ctx.groundY(-W / 2, -D / 2), ctx.groundY(W / 2, -D / 2), ctx.groundY(-W / 2, D / 2), ctx.groundY(W / 2, D / 2), 0);
   k.box(W + 0.6, 0.5 - low, D + 0.6, 0, low - 0.2, 0, m.get('concreteDark'), { collide: true, tile: 3 });
-  k.box(W, H, D, 0, 0.3, 0, m.get('concretePanel'), { collide: true, tile: 3.2 });
+  // Body with an enterable double-height-glazed lobby carved out of the front.
+  const Lw = 7.2;
+  const Ld = 5;
+  const lobbyH = 3.3;
+  const panel = m.get('concretePanel');
+  k.box(W, H, D - Ld, 0, 0.3, -Ld / 2, panel, { collide: true, tile: 3.2 });
+  for (const sx of [-1, 1]) {
+    k.box((W - Lw) / 2, H, Ld, sx * (Lw / 2 + (W - Lw) / 4), 0.3, D / 2 - Ld / 2, panel, { collide: true, tile: 3.2 });
+  }
+  k.box(Lw, H - lobbyH, Ld, 0, 0.3 + lobbyH, D / 2 - Ld / 2, panel, { collide: true, tile: 3.2 });
+  // Lobby interior.
+  const iw = m.get('interiorWall');
+  k.box(Lw - 0.1, 0.04, Ld - 0.1, 0, 0.3, D / 2 - Ld / 2, m.get('interiorFloor'), { cast: false });
+  k.box(Lw - 0.1, lobbyH - 0.1, 0.05, 0, 0.3, D / 2 - Ld + 0.03, iw, { cast: false });
+  for (const sx of [-1, 1]) k.box(0.05, lobbyH - 0.1, Ld - 0.1, sx * (Lw / 2 - 0.03), 0.3, D / 2 - Ld / 2, iw, { cast: false });
+  k.box(Lw - 0.1, 0.05, Ld - 0.1, 0, 0.3 + lobbyH - 0.06, D / 2 - Ld / 2, iw, { cast: false });
+  for (const x of [-2, 0, 2]) k.box(1.0, 0.03, 0.4, x, 0.3 + lobbyH - 0.1, D / 2 - Ld / 2, m.get('lampBulb'), { cast: false });
+  // Reception desk, bench, notice board, interior door.
+  k.box(2.6, 1.05, 0.7, -1.2, 0.3, D / 2 - Ld + 1.4, m.get('furniture'), { collide: true });
+  k.box(2.7, 0.05, 0.8, -1.2, 1.35, D / 2 - Ld + 1.4, m.get('furnitureMetal'), { cast: false });
+  k.box(0.45, 0.3, 0.04, -1.6, 1.4, D / 2 - Ld + 1.2, m.get('windowLit'), { cast: false });
+  k.box(1.8, 0.45, 0.45, Lw / 2 - 0.4, 0.3, D / 2 - 2.2, m.get('furnitureMetal'), { collide: true, ry: Math.PI / 2 });
+  k.box(1.6, 1.0, 0.04, 1.8, 1.5, D / 2 - Ld + 0.07, m.get('paper'), { cast: false });
+  k.box(1.1, 2.2, 0.06, 1.8, 0.3, D / 2 - Ld + 0.06, m.get('metalDark'), { cast: false });
+  k.anchor('lobby', 0, 0.3, D / 2 - Ld / 2);
+  // Glazed front with a central doorway (open), mullions and door frame.
+  const doorW = 1.8;
+  const glassW = (Lw - doorW) / 2;
+  for (const sx of [-1, 1]) {
+    k.box(glassW, lobbyH, 0.06, sx * (doorW / 2 + glassW / 2), 0.3, D / 2 - 0.05, m.get('glass'), { collide: true, cast: false });
+    k.box(0.1, lobbyH, 0.14, sx * doorW / 2, 0.3, D / 2 - 0.05, m.get('metalDark'));
+    k.box(0.08, lobbyH, 0.12, sx * (doorW / 2 + glassW / 2), 0.3, D / 2 - 0.05, m.get('metalDark'), { cast: false });
+  }
+  k.box(Lw, 0.12, 0.16, 0, 0.3 + lobbyH - 0.12, D / 2 - 0.05, m.get('metalDark'), { cast: false });
+  k.box(doorW, 0.5, 0.08, 0, 0.3 + 2.4, D / 2 - 0.05, m.get('glass'), { cast: false });
   // Floor slab expression line.
   k.box(W + 0.12, 0.25, D + 0.12, 0, 3.8, 0, m.get('concreteDark'), { cast: false });
   for (const s of [-1, 1]) {
-    windowBand(k, m, W - 4, 1.4, s * (D / 2 + 0.02), 7, 0.55);
     windowBand(k, m, W - 4, 4.9, s * (D / 2 + 0.02), 7, 0.45);
+    if (s < 0) windowBand(k, m, W - 4, 1.4, s * (D / 2 + 0.02), 7, 0.55);
   }
+  // Front ground floor: windows either side of the lobby only.
+  for (const sx of [-1, 1]) windowBand(k, m, (W - Lw) / 2 - 1.5, 1.4, D / 2 + 0.02, 2, 0.6, true, sx * (Lw / 2 + (W - Lw) / 4));
   windowBand(k, m, D - 4, 4.9, W / 2 + 0.02, 3, 0.5, false);
   // Parapet and roof plant.
   const roofY = H + 0.3;
@@ -213,10 +250,10 @@ export const buildHeadquarters: PrefabBuilder = (ctx, p) => {
   // Entrance canopy with columns and steps.
   k.box(6, 0.35, 3.2, 0, 3.3, D / 2 + 1.6, m.get('concreteDark'));
   for (const s of [-1, 1]) k.cylinder(0.18, 3.0, s * 2.6, 0.3, D / 2 + 2.9, m.get('concretePanel'), { segments: 12, collide: true });
-  k.box(3.2, 2.5, 0.1, 0, 0.3, D / 2 + 0.04, m.get('glassLit'), { cast: false });
   for (let i = 0; i < 3; i++) k.box(5, 0.15, 0.4, 0, 0.15 * i, D / 2 + 3.4 - i * 0.4, m.get('concrete'), { cast: false });
   k.box(0.25, 0.15, 0.2, 0, 3.1, D / 2 + 2.5, m.get('lampBulb'), { cast: false });
   k.anchor('doorLamp', 0, 3.1, D / 2 + 2.5);
+  dressBuilding(k, { width: W, depth: D, roofY: H + 0.3, floorY: 0.3, front: '+z', roofUnits: false, wallLights: true, ladder: false });
   return k.result();
 };
 
@@ -277,6 +314,7 @@ export const buildVehicleGarage: PrefabBuilder = (ctx, p) => {
   for (let i = 1; i < bays; i++) k.collider('box', 0.12, Hb / 2, D / 2 - 0.6, -W / 2 + i * bayW, Hb / 2, 0);
   for (let i = 0; i < bays; i++) k.box(0.3, 0.2, 0.2, -W / 2 + (i + 0.5) * bayW, Hf - 0.45, D / 2 + 0.15, m.get('lampBulb'), { cast: false });
   k.anchor('openBay', -W / 2 + 1.5 * bayW, 0, 0);
+  dressBuilding(k, { width: W, depth: D, roofY: Hb, front: '+z', roofUnits: false, ladder: true });
   return k.result();
 };
 

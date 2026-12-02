@@ -7,6 +7,7 @@ import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
 import type { AssetManager } from '../../core/AssetManager';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { PREFAB_REGISTRY } from './prefabs';
+import { addSnowBanks } from './SnowBanks';
 import type { ColliderSpec, DoorSpec } from './PrefabKit';
 import { SeededRandom } from '../../utils/random';
 import { rotateXZ } from '../../utils/math';
@@ -70,6 +71,8 @@ export class StructureBuilder {
     const params = pl.type === 'fence' ? { ...pl.params, __x: pl.x, __z: pl.z } : (pl.params ?? {});
     const prefab = entry.build(ctx, params);
     const root = prefab.root;
+    // Wind-blown snow banks around the footprint (computed in prefab-local space).
+    const occluders = addSnowBanks(pl.type, root, this.materials, ctx.rng, ctx.groundY);
     root.name = pl.id ?? `${pl.type}-${index}`;
     root.position.set(wx, baseY, wz);
     root.rotation.y = yaw;
@@ -90,7 +93,13 @@ export class StructureBuilder {
 
     parent.add(root);
     root.updateMatrixWorld(true);
-    if (this.physics) for (const c of prefab.colliders) this.addCollider(c, root);
+    if (this.physics) {
+      for (const c of prefab.colliders) this.addCollider(c, root);
+      for (const o of occluders) {
+        const position = o.position.clone().applyMatrix4(root.matrixWorld);
+        this.physics.addOccluder('box', o.size, position, root.quaternion.clone());
+      }
+    }
 
     const doors: BuiltDoor[] = prefab.doors.map((spec) => {
       const position = spec.collider.position.clone().applyMatrix4(root.matrixWorld);

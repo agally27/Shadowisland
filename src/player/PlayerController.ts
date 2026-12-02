@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, GROUPS, type PhysicsWorld } from '../core/PhysicsWorld';
 import { PLAYER_CONFIG, PHYSICS_CONFIG } from '../config/gameConfig';
 import type { Stance } from '../characters/CharacterAnimator';
-import { dampAngle } from '../utils/math';
+import { angleDelta, clamp, dampAngle } from '../utils/math';
 
 export interface MoveIntent {
   /** World-space horizontal direction (unit or zero). */
@@ -26,6 +26,8 @@ export class PlayerController {
   /** Horizontal speed actually achieved last step (after collisions). */
   actualSpeed = 0;
   landedSpeed = 0;
+  /** Body yaw angular velocity (rad/s) from the last step. */
+  turnRate = 0;
   private readonly body: RAPIER.RigidBody;
   private readonly collider: RAPIER.Collider;
   private readonly kcc: RAPIER.KinematicCharacterController;
@@ -127,10 +129,14 @@ export class PlayerController {
     }
 
     // Face the movement direction.
+    const before = this.facing;
     if (targetSpeed > 0) {
       const desired = Math.atan2(-intent.direction.x, -intent.direction.z);
-      this.facing = dampAngle(this.facing, desired, c.turnLambda, dt);
+      const damped = dampAngle(this.facing, desired, c.turnLambda, dt);
+      const maxStep = c.maxTurnRate * dt;
+      this.facing += clamp(angleDelta(this.facing, damped), -maxStep, maxStep);
     }
+    this.turnRate = dt > 0 ? angleDelta(before, this.facing) / dt : 0;
 
     const desiredMove = { x: this.velocity.x * dt, y: this.velocity.y * dt, z: this.velocity.z * dt };
     this.kcc.computeColliderMovement(this.collider, desiredMove, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.player);

@@ -30,7 +30,12 @@ export type StructureType =
   | 'headquarters'
   | 'vehicleGarage'
   | 'helipadLarge'
-  | 'satDish';
+  | 'satDish'
+  | 'sandbags'
+  | 'snowmobile'
+  | 'lightTrailer'
+  | 'supplyTent'
+  | 'ammoCrates';
 
 export type StructureParams = Record<string, number | string | boolean>;
 
@@ -52,12 +57,25 @@ export interface PatrolWaypoint {
   wait?: number;
 }
 
+/** Per-guard perception overrides (defaults in AI_CONFIG.vision). */
+export interface GuardPerception {
+  range?: number;
+  fovDeg?: number;
+  /** All-round awareness radius: inside it, a guard notices a visible player in any direction. */
+  detectionRadius?: number;
+}
+
 export interface GuardPlacement {
   id: string;
   route: readonly PatrolWaypoint[];
   mode: 'loop' | 'pingpong' | 'stationary';
   /** Facing (deg) for stationary guards. */
   facing?: number;
+  /** Patrol walking speed (m/s). */
+  walkSpeed?: number;
+  /** Chance (0..1) of an unscripted pause to look around at a waypoint without `wait`. */
+  pauseChance?: number;
+  perception?: GuardPerception;
 }
 
 export interface SearchlightPlacement {
@@ -117,6 +135,18 @@ export const HELIPORT_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'truck', x: -50, z: 30, rotation: 90, params: { variant: 0, paint: 1 } },
   { type: 'truck', x: 52, z: 62, rotation: 200, params: { variant: 0, paint: 1 } },
   { type: 'truck', x: -25, z: 108, rotation: 50, params: { variant: 1, paint: 0 } },
+
+  // Field equipment (build 0.3).
+  { type: 'sandbags', x: 132, z: 62, rotation: 270 },
+  { type: 'sandbags', x: 8, z: 108, rotation: 180, params: { radius: 2.2 } },
+  { type: 'snowmobile', x: -101, z: -4, rotation: 95, params: { paint: 0 } },
+  { type: 'snowmobile', x: -101, z: -1, rotation: 92, params: { paint: 1 } },
+  { type: 'snowmobile', x: -100, z: 2.2, rotation: 98, params: { paint: 0 } },
+  { type: 'lightTrailer', x: 66, z: -80, rotation: 160 },
+  { type: 'supplyTent', x: 40, z: -80, rotation: 0 },
+  { type: 'supplyTent', x: 50, z: -79, rotation: 0, params: { length: 5 } },
+  { type: 'ammoCrates', x: -38, z: -28, rotation: 20 },
+  { type: 'ammoCrates', x: 58, z: 72, rotation: -30 },
 
   // Industrial floodlighting over the pads.
   { type: 'floodMast', x: -20, z: 30 },
@@ -196,14 +226,14 @@ export const LANDMARK_STRUCTURES: Readonly<Record<string, readonly StructurePlac
 
 export const HELIPORT_GUARDS: readonly GuardPlacement[] = [
   {
-    id: 'g-east-fence', mode: 'pingpong',
+    id: 'g-east-fence', mode: 'pingpong', walkSpeed: 1.4, pauseChance: 0.5,
     route: [{ x: 96, z: -66, wait: 3 }, { x: 96, z: 0 }, { x: 96, z: 70, wait: 4 }],
   },
   {
     id: 'g-pads', mode: 'loop',
     route: [{ x: -60, z: -4 }, { x: 28, z: -4, wait: 2 }, { x: 66, z: 34 }, { x: 28, z: 36, wait: 2 }, { x: -60, z: 34 }],
   },
-  { id: 'g-south-gate', mode: 'stationary', route: [{ x: -2, z: 80 }], facing: 180 },
+  { id: 'g-south-gate', mode: 'stationary', route: [{ x: -2, z: 80 }], facing: 180, perception: { range: 32, fovDeg: 95 } },
   {
     id: 'g-hangar', mode: 'loop',
     route: [{ x: -46, z: -76, wait: 2 }, { x: -100, z: -62 }, { x: -100, z: -18, wait: 3 }, { x: -46, z: -14 }],
@@ -217,7 +247,8 @@ export const HELIPORT_GUARDS: readonly GuardPlacement[] = [
     route: [{ x: 48, z: -36, wait: 2 }, { x: 48, z: 40 }, { x: 88, z: 42, wait: 3 }, { x: 86, z: -30 }],
   },
   {
-    id: 'g-outer-track', mode: 'pingpong',
+    id: 'g-outer-track', mode: 'pingpong', walkSpeed: 1.3, pauseChance: 0.6,
+    perception: { range: 26, detectionRadius: 6 },
     route: [{ x: 116, z: 12, wait: 4 }, { x: 180, z: 40 }, { x: 246, z: 88, wait: 5 }],
   },
 ];

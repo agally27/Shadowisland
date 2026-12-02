@@ -80,6 +80,8 @@ class IntelPickup implements Interactable {
 export class HeliportSector {
   readonly doors: DoorController[] = [];
   intel: IntelPickup | null = null;
+  /** Real spotlights on floodlight masts / light towers (count set by quality). */
+  readonly industrialLights: THREE.SpotLight[] = [];
 
   constructor(deps: SectorDeps) {
     const { scene, physics, materials, world, ai, quality } = deps;
@@ -120,6 +122,22 @@ export class HeliportSector {
       }
     }
 
+    // Industrial lighting: the highest-impact masts get real (shadowless) spots.
+    const centre = new THREE.Vector3(zone.x, 0, zone.z);
+    const mounts = [...world.structures.values()]
+      .filter((st) => (st.placement.type === 'floodMast' || st.placement.type === 'lightTrailer') && st.anchors['lamp'])
+      .map((st) => st.anchors['lamp']!.getWorldPosition(new THREE.Vector3()))
+      .sort((a, b) => a.distanceTo(centre) - b.distanceTo(centre))
+      .slice(0, quality.industrialLights);
+    for (const pos of mounts) {
+      const spot = new THREE.SpotLight(0xffe2c0, 0, 48, 0.95, 0.65, 1.4);
+      spot.position.copy(pos);
+      spot.target.position.set(pos.x, pos.y - 20, pos.z + 0.01);
+      spot.castShadow = false;
+      scene.add(spot, spot.target);
+      this.industrialLights.push(spot);
+    }
+
     const office = world.structures.get('ops-office');
     const intelAnchor = office?.anchors['intel'];
     if (intelAnchor) {
@@ -132,6 +150,11 @@ export class HeliportSector {
       const light = new THREE.PointLight(0xffd8a8, 6, 14, 2);
       lightAnchor.add(light);
     }
+  }
+
+  /** Apply the current time-of-day's industrial light level (0 = off). */
+  setIndustrialLightLevel(level: number): void {
+    for (const l of this.industrialLights) l.intensity = 260 * level;
   }
 
   /** Ids of consumed one-shot interactables (for checkpoints). */

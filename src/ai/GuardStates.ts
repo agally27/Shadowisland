@@ -20,31 +20,53 @@ function scan(g: Guard, dt: number, amplitude: number, speed: number, t: number)
   g.headYaw = dampAngle(g.headYaw, Math.sin(t * speed) * amplitude, 4, dt);
 }
 
+function startPause(g: Guard, seconds: number): void {
+  g.waitTimer = seconds;
+  // Look over a shoulder: pick a body angle to turn to while pausing.
+  g.lookTarget = g.facing + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.9);
+}
+
 const patrol: State<Guard, GuardStateId> = {
   id: 'patrol',
   enter(g) {
     g.stimulus = null;
     g.waitTimer = 0;
+    g.lookTarget = null;
   },
   update(g, dt) {
     const next = escalate(g);
     if (next) return next;
+    const P = AI_CONFIG.patrol;
     if (g.mode === 'stationary' || g.route.length < 2) {
-      g.moveTowards(g.route[0]!, AI_CONFIG.walkSpeed, dt);
+      if (g.position.distanceTo(g.route[0]!) > 0.8) g.moveTowards(g.route[0]!, g.walkSpeed, dt);
+      else g.halt(dt);
       g.facing = dampAngle(g.facing, g.homeFacing, 2, dt);
       scan(g, dt, 1.0, 0.45, g.fsm.timeInState);
       return;
     }
     if (g.waitTimer > 0) {
       g.waitTimer -= dt;
-      g.move(0, 0, dt);
-      scan(g, dt, 1.1, 0.9, g.fsm.timeInState);
+      g.halt(dt);
+      if (g.lookTarget !== null && g.waitTimer > 0.8) g.facing = dampAngle(g.facing, g.lookTarget, 1.6, dt);
+      scan(g, dt, 0.9, 0.8, g.fsm.timeInState);
       return;
     }
-    g.headYaw = dampAngle(g.headYaw, 0, 3, dt);
-    const target = g.route[g.routeIndex]!;
-    if (g.moveTowards(target, AI_CONFIG.walkSpeed, dt)) {
-      g.waitTimer = g.waits[g.routeIndex] ?? 0;
+    // Occasional unscripted stop to look around mid-route.
+    g.midRouteTimer -= dt;
+    if (g.midRouteTimer <= 0) {
+      g.midRouteTimer = P.midRouteCheckInterval * (0.6 + Math.random() * 0.8);
+      if (Math.random() < P.midRouteChance) {
+        startPause(g, P.pauseMin + Math.random() * (P.pauseMax - P.pauseMin) * 0.6);
+        return;
+      }
+    }
+    g.headYaw = dampAngle(g.headYaw, Math.sin(g.fsm.timeInState * 0.35) * 0.35, 2, dt); // casual glance while walking
+    const scripted = g.waits[g.routeIndex] ?? 0;
+    // Waypoints without a scripted wait are rounded off early for smooth corners.
+    const tolerance = scripted > 0 ? AI_CONFIG.waypointTolerance : P.cornerLookAhead;
+    if (g.moveTowards(g.route[g.routeIndex]!, g.walkSpeed, dt, tolerance)) {
+      if (scripted > 0) startPause(g, scripted);
+      else if (Math.random() < g.pauseChance * 0.5) startPause(g, P.pauseMin + Math.random() * (P.pauseMax - P.pauseMin));
       if (g.mode === 'loop') {
         g.routeIndex = (g.routeIndex + 1) % g.route.length;
       } else {
@@ -62,7 +84,7 @@ const suspicious: State<Guard, GuardStateId> = {
   },
   update(g, dt) {
     if (g.suspicion >= AI_CONFIG.alertThreshold) return 'alert';
-    g.move(0, 0, dt);
+    g.halt(dt);
     if (g.stimulus) g.faceTowards(g.stimulus.position, dt, 6);
     g.headYaw = dampAngle(g.headYaw, 0, 6, dt);
     g.waitTimer -= dt;
@@ -81,6 +103,7 @@ const investigating: State<Guard, GuardStateId> = {
     if (!g.stimulus) return 'returning';
     const arrived = g.moveTowards(g.stimulus.position, AI_CONFIG.investigateSpeed, dt);
     if (arrived) {
+      g.halt(dt);
       g.waitTimer -= dt;
       scan(g, dt, 1.3, 1.1, g.fsm.timeInState);
     }
@@ -106,7 +129,7 @@ const alert: State<Guard, GuardStateId> = {
       // Close in, but stop at capture range.
       if (dist > AI_CONFIG.captureDistance * 0.8) g.moveTowards(target, AI_CONFIG.chaseSpeed, dt);
       else {
-        g.move(0, 0, dt);
+        g.halt(dt);
         g.faceTowards(target, dt, 8);
       }
     } else {
@@ -138,7 +161,7 @@ const searching: State<Guard, GuardStateId> = {
     if (!target) return 'returning';
     if (g.waitTimer > 0) {
       g.waitTimer -= dt;
-      g.move(0, 0, dt);
+      g.halt(dt);
       scan(g, dt, 1.2, 1.4, g.fsm.timeInState);
       if (g.waitTimer <= 0) g.searchPoints.shift();
     } else if (g.moveTowards(target, AI_CONFIG.investigateSpeed, dt)) {
@@ -171,7 +194,7 @@ const returning: State<Guard, GuardStateId> = {
     const next = escalate(g);
     if (next) return next;
     g.headYaw = dampAngle(g.headYaw, 0, 3, dt);
-    if (g.moveTowards(g.route[g.routeIndex]!, AI_CONFIG.walkSpeed, dt)) return 'patrol';
+    if (g.moveTowards(g.route[g.routeIndex]!, g.walkSpeed, dt)) return 'patrol';
   },
 };
 

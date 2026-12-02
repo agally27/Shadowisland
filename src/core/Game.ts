@@ -29,6 +29,7 @@ import { HELIPORT_MISSION } from '../gameplay/missions/heliportInfiltration';
 import { AudioManager } from '../audio/AudioManager';
 import { UIManager } from '../ui/UIManager';
 import { installDebugApi } from './DebugApi';
+import { FootprintSystem } from '../environment/Footprints';
 
 export interface GameOptions {
   quality?: QualityLevel;
@@ -81,6 +82,7 @@ export class Game {
   sector!: HeliportSector;
   audio: AudioManager;
   ui!: UIManager;
+  footprints!: FootprintSystem;
   private loop: GameLoop | null = null;
   private stateValue: GameState = 'boot';
   private time = 0;
@@ -187,12 +189,23 @@ export class Game {
     this.player = new Player(
       this.physics, visual, this.spawnPosition, this.spawnFacing, this.events, this.world.surfaceKind, this.world.isImpassable,
     );
-    this.player.onFootstep = (surface, intensity) => this.audio.footstep(surface, intensity);
+    this.footprints = new FootprintSystem(this.world.sampler);
+    this.scene.add(this.footprints.mesh);
+    let footSide: 1 | -1 = 1;
+    this.player.onFootstep = (surface, intensity) => {
+      this.audio.footstep(surface, intensity);
+      if (surface !== 'rock') {
+        footSide = footSide === 1 ? -1 : 1;
+        const p = this.player.position;
+        this.footprints.stamp(p.x, p.y, p.z, this.player.controller.facing, footSide, this.time);
+      }
+    };
     this.tpCamera = new ThirdPersonCamera(this.camera, this.physics, this.world.groundHeight);
     this.tpCamera.snapBehind(this.spawnFacing);
 
     await progress(0.88, 'Garrison taking positions');
     this.ai = new AISystem(this.events, this.physics);
+    this.ai.onGuardStep = (pos, facing, side) => this.footprints.stamp(pos.x, pos.y, pos.z, facing, side, this.time);
     this.interactions = new InteractionSystem(this.events);
     this.inventory = new Inventory(this.events);
     this.checkpoints = new CheckpointSystem(this.events);
@@ -243,6 +256,7 @@ export class Game {
     const lightsOn = this.atmosphere.artificialLights;
     this.materials.setArtificialLights(lightsOn);
     for (const sl of this.ai.searchlights) sl.setEnabled(lightsOn);
+    this.sector.setIndustrialLightLevel(lightsOn ? this.atmosphere.timeOfDay.industrialLight : 0);
     this.world.vegetation.setWind(this.atmosphere.weather.windStrength);
     this.audio.setWind(this.atmosphere.weather.windStrength);
     this.ai.visibilityFactor = this.atmosphere.visibilityFactor;
@@ -466,7 +480,9 @@ export class Game {
       this.interactions.update(this.player.position, this.tpCamera.forward(), this.input.wasPressed('interact'));
       this.mission.update(this.player.position);
       this.sector.update(dt);
-      this.tpCamera.update(dt, { position: this.player.position, crouched: this.player.crouched, running: this.player.running });
+      this.tpCamera.update(dt, {
+        position: this.player.position, crouched: this.player.crouched, running: this.player.running, facing: this.player.controller.facing,
+      });
     } else if (this.state === 'menu') {
       this.ai.update(dt, NO_TARGET, () => 0);
       this.physics.step(dt);
@@ -478,6 +494,7 @@ export class Game {
       const focus = playing ? this.player.position : this.camera.position;
       this.world.update(dt, this.time, this.camera.position, this.player.position);
       this.atmosphere.update(this.time, this.camera, focus);
+      this.footprints.update(this.time);
     }
     this.audio.update(dt);
 
@@ -488,6 +505,7 @@ export class Game {
         heading,
         nearBoundary: this.world.waterDepth(this.player.position.x, this.player.position.z) > 0.2,
         pointerLocked: this.input.pointerLocked || this.options.test,
+        ...this.ai.stealthStatus(),
       });
     }
 

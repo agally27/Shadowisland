@@ -30,6 +30,7 @@ export function buildChunkGeometry(
   const heights = new Float32Array(g * g);
   const roadW = new Float32Array(n * n);
   const padW = new Float32Array(n * n);
+  const roadInfo = new Float32Array(n * n * 2);
   for (let j = 0; j < g; j++) {
     for (let i = 0; i < g; i++) {
       const x = originX + (i - 1) * step;
@@ -40,6 +41,8 @@ export function buildChunkGeometry(
         heights[j * g + i] = s.h;
         roadW[(j - 1) * n + (i - 1)] = s.roadW;
         padW[(j - 1) * n + (i - 1)] = s.padW;
+        roadInfo[((j - 1) * n + (i - 1)) * 2] = Math.min(s.roadDist, 30);
+        roadInfo[((j - 1) * n + (i - 1)) * 2 + 1] = s.roadHalfWidth;
       } else {
         heights[j * g + i] = sampler.heightAt(x, z);
       }
@@ -53,6 +56,7 @@ export function buildChunkGeometry(
   const colors = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
   const rock = new Float32Array(vertCount);
+  const road = new Float32Array(vertCount * 2).fill(30);
   const col = new THREE.Color();
 
   for (let j = 0; j < n; j++) {
@@ -98,6 +102,8 @@ export function buildChunkGeometry(
       colors.set([col.r, col.g, col.b], v * 3);
       // Rock on steep slopes; built surfaces never show rock.
       rock[v] = smoothstep(0.84, 0.66, ny) * (1 - Math.max(pw, rw)) * smoothstep(-1, 2, h);
+      road[v * 2] = roadInfo[v * 2]!;
+      road[v * 2 + 1] = roadInfo[v * 2 + 1]!;
     }
   }
 
@@ -132,6 +138,8 @@ export function buildChunkGeometry(
       uvs[dst * 2] = uvs[b * 2]!;
       uvs[dst * 2 + 1] = uvs[b * 2 + 1]!;
       rock[dst] = rock[b]!;
+      road[dst * 2] = road[b * 2]!;
+      road[dst * 2 + 1] = road[b * 2 + 1]!;
     }
     ringTop.push(sv);
     ringBottom.push(sv + 1);
@@ -153,6 +161,7 @@ export function buildChunkGeometry(
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setAttribute('aRock', new THREE.BufferAttribute(rock, 1));
+  geo.setAttribute('aRoad', new THREE.BufferAttribute(road, 2));
   geo.setIndex(vertCount > 65535 ? new THREE.Uint32BufferAttribute(indices, 1) : new THREE.Uint16BufferAttribute(indices, 1));
   geo.computeBoundingBox();
   geo.computeBoundingSphere();

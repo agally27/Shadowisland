@@ -53,7 +53,19 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - 🟡 All art still procedural (see v0.3 art pass)
 - 🟡 Real-GPU frame-rate profiling not yet done (no GPU in the development container)
 
-## Next: v0.3 Vertical-slice quality
+## Build 0.3: Environment detail, character quality, stealth foundation ✅ / 🟡
+- ✅ Snow-surface detail: de-tiled normals, wind ripples, glints, mid-scale drifts
+- ✅ Footprints (player and guards) as fading instanced decals
+- ✅ Snow banks around structures; debris and boulder scatter; road tyre tracks and ploughed berms
+- ✅ Building dressing (lights, vents, ducts, pipes, roof plant, ladders); enterable HQ lobby
+- ✅ More equipment: sandbags, snowmobiles, light tower, tents, ammo crates, fence warning signs
+- ✅ Rebuilt operative and guard model with walk, run and crouch gait animation, turn leaning, head-look, and camera auto-follow
+- ✅ Configurable lighting: industrial spotlights per quality, readable night, two-layer snowfall
+- ✅ Natural guard patrols (acceleration, turn in place, smooth corners, random pauses, look-around) with per-guard configuration
+- ✅ Stealth foundation: vision occluders (foliage, snow), cover, crouch, Visible/Hidden/Unseen read-out and detection meter
+- 🟡 Light and shadow-based visibility is still a simple range factor (planned through `concealmentProvider`)
+
+## Next: v0.4 Vertical-slice quality
 
 1. **Real-hardware performance pass.** Profile on mid-range and high-end GPUs. Tune shadow distance and cascades, vegetation density per quality, and LOD distances. Add per-instance tree LOD (impostors or billboards beyond about 300 m) and move vegetation cell building to a Web Worker.
 2. **Authored character.** A rigged GLB operative and guard with idle, walk, run, crouch and alert clips through `AnimationMixer` behind `CharacterAnimator`, plus foot IK on slopes.
@@ -64,7 +76,7 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 7. **Checkpoint persistence** to localStorage and a "Continue" option in the main menu.
 8. **Settings:** key rebinding UI built on `InputBindings`, and a gamepad.
 
-## v0.4: Expanding the island
+## v0.5: Expanding the island
 
 1. **Streaming zones.** Load and unload `ZoneContentProvider`s by distance in `ZoneManager`. Collision tiles already stream island-wide (build 0.2); extend pinning per zone.
 2. **Main Military Hangar** (playable): interior hangar floor, vehicles, motor pool.
@@ -73,7 +85,7 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 5. **Communications & Radar Station:** switchback road and rooftop routes, promoted from landmark.
 6. **Tunnel network:** use the `tunnel` road kind for portals and terrain holes, linking the hangar, the underground facility and research.
 
-## v0.5: Interiors & narrative
+## v0.6: Interiors & narrative
 
 1. **Underground Facility:** an interior streaming cell system using portals and occlusion.
 2. **Prison Complex** and **Weapons Research Facility.**

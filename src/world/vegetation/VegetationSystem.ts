@@ -189,6 +189,10 @@ export class VegetationSystem {
             size: new THREE.Vector3(Math.max(0.28, width * 0.024), 2.5, 0),
             position: new THREE.Vector3(x, s.h + 2.2, z),
           });
+          // Dense lower canopy hides an operative from AI sight (but is walk-through).
+          const canopyTop = height * 0.68;
+          const halfH = Math.max(0.5, (canopyTop - 0.9) / 2);
+          this.physics.addOccluder('cylinder', new THREE.Vector3(width * 0.13, halfH, 0), new THREE.Vector3(x, s.h + 0.9 + halfH, z));
           this.trunkPositions.push(new THREE.Vector3(x, s.h, z));
           this.colliderCount++;
         }

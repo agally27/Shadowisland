@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PrefabKit, bool, num, type PrefabBuilder } from '../PrefabKit';
+import { dressBuilding } from './details';
 
 /** Copy of a geometry facing the other way (for visible interior surfaces). */
 function flipped(geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -240,10 +241,7 @@ export const buildBarracks: PrefabBuilder = (ctx, p) => {
   // Side details: AC unit, pipes, stacked snow against the wall.
   k.box(1.1, 0.8, 0.6, w / 2 - 1.5, floorY + 0.2, -d / 2 - 0.35, m.get('metalPainted'), { collide: true });
   k.cylinder(0.08, wallH + 0.8, -w / 2 + 0.6, floorY, -d / 2 - 0.15, m.get('steel'), { segments: 6 });
-  for (const s of [-1, 1]) {
-    const drift = k.box(w * 0.9, 0.5, 0.9, 0, -0.2, s * (d / 2 + 0.55), m.get('snow'), { rx: s * 0.35, cast: false });
-    drift.position.y = 0.05;
-  }
+  dressBuilding(k, { width: w, depth: d, roofY: roofY + 0.5, floorY, front: '+z', ladder: !enterable, roofUnits: true });
   return k.result();
 };
 

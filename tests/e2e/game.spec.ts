@@ -135,8 +135,9 @@ test.describe('player', () => {
   test('new installation structures and vehicles have collision', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // HQ at world (38, 400), 13 m deep: front face at z ≈ 406.5. Walk north into it.
-    await teleport(page, 38, 420, 0);
+    // HQ at world (38, 400), 13 m deep: front face at z ≈ 406.5. Walk north into its
+    // solid west wing (the centre of the front is the enterable lobby).
+    await teleport(page, 30, 420, 0);
     await holdKey(page, 'KeyW', 35);
     const hq = await player(page);
     expect(hq.z).toBeGreaterThan(406.6);
@@ -147,6 +148,17 @@ test.describe('player', () => {
     const truck = await player(page);
     expect(truck.z).toBeGreaterThan(411.4);
     expect(truck.z).toBeLessThan(414);
+  });
+
+  test('the HQ lobby is enterable through its doorway', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // Lobby doorway at x = 38 on the HQ front (z ≈ 406.5); the lobby is 5 m deep.
+    await teleport(page, 38, 413, 0);
+    await holdKey(page, 'KeyW', 35);
+    const p = await player(page);
+    expect(p.z).toBeLessThan(405.5); // through the doorway
+    expect(p.z).toBeGreaterThan(401.4); // stopped by the lobby back wall / desk
   });
 
   test('mouse look rotates the camera', async ({ page }) => {
@@ -213,6 +225,69 @@ test.describe('game flow & UI', () => {
     await teleport(page, HZ.x - 10, HZ.z - 116, 0);
     await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().complete)).toBe(true);
     await expect(page.getByTestId('result-screen')).toBeVisible();
+  });
+});
+
+test.describe('stealth', () => {
+  // A guard pinned inside the fence, facing north toward a 2.6 m container (world x 139–145, z 452.8–455.2).
+  const setup = async (page: import('@playwright/test').Page) => {
+    await bootGame(page);
+    await startPlaying(page, true);
+    await page.evaluate(() => {
+      const a = window.__shadowIsland!;
+      a.settings({ timeOfDay: 'overcast', weather: 'clear' }); // no searchlights
+      a.holdGuard('g-south-gate', 142, 465, 0);
+    });
+  };
+  const suspicion = (page: import('@playwright/test').Page) =>
+    page.evaluate(() => window.__shadowIsland!.guards().find((g) => g.id === 'g-south-gate')!.suspicion);
+
+  test('hiding behind a container avoids detection', async ({ page }) => {
+    await setup(page);
+    await teleport(page, 142, 450.4, 0); // directly behind the container, in the guard's view line
+    await frames(page, 40);
+    const s = await page.evaluate(() => window.__shadowIsland!.stealth());
+    expect(s.visibility).toBe('hidden');
+    expect(await suspicion(page)).toBeLessThan(0.3);
+    const g = (await page.evaluate(() => window.__shadowIsland!.guards())).find((x) => x.id === 'g-south-gate')!;
+    expect(g.state).toBe('patrol');
+  });
+
+  test('stepping into the open gets the player seen and detected', async ({ page }) => {
+    await setup(page);
+    await teleport(page, 147.5, 457, 0); // beside the container, ~9 m from the guard, in its cone
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.stealth().visibility), { timeout: 120_000 }).toBe('visible');
+    await expect
+      .poll(async () => (await page.evaluate(() => window.__shadowIsland!.guards())).find((g) => g.id === 'g-south-gate')!.state, {
+        timeout: 180_000,
+      })
+      .not.toBe('patrol');
+  });
+
+  test('crouching in the open builds suspicion more slowly than standing', async ({ page }) => {
+    await setup(page);
+    await teleport(page, 143, 458.5, 0); // open ground in front of the container
+    await frames(page, 12);
+    const standing = await suspicion(page);
+    await page.evaluate(() => window.__shadowIsland!.holdGuard('g-south-gate', 142, 465, 0)); // reset suspicion
+    await page.keyboard.down('KeyC');
+    await frames(page, 4);
+    await page.evaluate(() => window.__shadowIsland!.holdGuard('g-south-gate', 142, 465, 0));
+    await frames(page, 12);
+    const crouched = await suspicion(page);
+    await page.keyboard.up('KeyC');
+    expect(standing).toBeGreaterThan(0.05);
+    expect(crouched).toBeLessThan(standing * 0.8);
+  });
+
+  test('walking leaves footprints in the snow', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    await teleport(page, HZ.x + 150, HZ.z + 20, 180);
+    const before = await page.evaluate(() => window.__shadowIsland!.footprints());
+    await holdKey(page, 'KeyW', 30);
+    const after = await page.evaluate(() => window.__shadowIsland!.footprints());
+    expect(after).toBeGreaterThan(before + 3);
   });
 });
 

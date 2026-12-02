@@ -12,8 +12,12 @@ export const GROUPS = {
   static: interactionGroups(COLLISION_GROUPS.STATIC, 0xffff),
   player: interactionGroups(COLLISION_GROUPS.PLAYER, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.GUARD),
   guard: interactionGroups(COLLISION_GROUPS.GUARD, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.GUARD),
-  /** Ray filter that only hits static world geometry (camera, line of sight). */
+  /** Ray filter that only hits static world geometry (camera, interactions). */
   staticQuery: interactionGroups(0xffff, COLLISION_GROUPS.STATIC),
+  /** AI line-of-sight rays: static geometry plus vision occluders. */
+  visionQuery: interactionGroups(0xffff, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.OCCLUDER),
+  /** Occluder colliders: sensors (no physical response); the filter must accept rays. */
+  occluder: interactionGroups(COLLISION_GROUPS.OCCLUDER, 0xffff),
 } as const;
 
 export interface RayHit {
@@ -131,13 +135,43 @@ export class PhysicsWorld {
     };
   }
 
-  /** True when the straight segment a→b is unobstructed by static geometry. */
-  hasLineOfSight(a: THREE.Vector3, b: THREE.Vector3): boolean {
+  /** True when the straight segment a→b is unobstructed (static geometry by default). */
+  hasLineOfSight(a: THREE.Vector3, b: THREE.Vector3, groups: number = GROUPS.staticQuery): boolean {
     const dir = new THREE.Vector3().subVectors(b, a);
-    const len = dir.length();
+    let len = dir.length();
     if (len < 1e-4) return true;
     dir.divideScalar(len);
-    return this.castRay(a, dir, len - 0.05) === null;
+    const origin = a.clone();
+    // A walk-through occluder (sensor) that contains the ray origin — e.g. a
+    // guard brushing past a spruce — must not blind the viewer: step out of it
+    // and keep testing. Solid geometry containing the origin still blocks.
+    for (let i = 0; i < 4; i++) {
+      const hit = this.castRay(origin, dir, len - 0.05, groups);
+      if (!hit) return true;
+      if (hit.distance > 1e-3 || !hit.collider.isSensor()) return false;
+      this.ray.origin = { x: origin.x, y: origin.y, z: origin.z };
+      this.ray.dir = { x: dir.x, y: dir.y, z: dir.z };
+      const inside = hit.collider;
+      const exit = this.world.castRay(this.ray, len, false, undefined, groups, undefined, undefined, (c) => c === inside);
+      const step = (exit ? exit.timeOfImpact : len) + 0.02;
+      origin.addScaledVector(dir, step);
+      len -= step;
+      if (len <= 0.05) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Vision-only occluder: a sensor collider that blocks AI line-of-sight rays
+   * but nothing physical (characters walk through, the camera ignores it).
+   */
+  addOccluder(shape: 'cylinder' | 'box', size: THREE.Vector3, position: THREE.Vector3, rotation?: THREE.Quaternion): RAPIER.Collider {
+    const desc = shape === 'box' ? RAPIER.ColliderDesc.cuboid(size.x, size.y, size.z) : RAPIER.ColliderDesc.cylinder(size.y, size.x);
+    desc.setTranslation(position.x, position.y, position.z);
+    if (rotation) desc.setRotation(rotation);
+    desc.setSensor(true);
+    desc.setCollisionGroups(GROUPS.occluder);
+    return this.world.createCollider(desc);
   }
 
   dispose(): void {

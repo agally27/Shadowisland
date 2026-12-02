@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SeededRandom } from '../../utils/random';
 
 /**
@@ -210,20 +210,32 @@ export function getBranchTexture(): THREE.Texture {
 /** Low boulder with snow cap. */
 export function createRockGeometry(seed: number): THREE.BufferGeometry {
   const rng = new SeededRandom(seed);
-  const geo = new THREE.IcosahedronGeometry(1, 2);
+  // Indexed (shared vertices) so the displaced boulder shades smoothly.
+  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('normal').deleteAttribute('uv'));
   const pos = geo.attributes['position'] as THREE.BufferAttribute;
   const offsets = new Map<string, number>();
   for (let i = 0; i < pos.count; i++) {
     const key = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
     let k = offsets.get(key);
     if (k === undefined) {
-      k = 0.75 + rng.next() * 0.45;
+      // Two-scale lumpiness: broad shape plus small facets of fractured rock.
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      k = 0.82 + Math.sin(px * 2.1 + pz * 1.3 + seed) * 0.12 + Math.sin(py * 5.3 + px * 4.1) * 0.05 + rng.next() * 0.08;
       offsets.set(key, k);
     }
     const y = pos.getY(i);
     pos.setXYZ(i, pos.getX(i) * k * 1.3, (y < 0 ? y * 0.4 : y * 0.75) * k, pos.getZ(i) * k);
   }
   geo.computeVertexNormals();
+  // Spherical UVs for the rock albedo/normal textures.
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uvs[i * 2] = (Math.atan2(pos.getZ(i), pos.getX(i)) / (Math.PI * 2) + 0.5) * 3;
+    uvs[i * 2 + 1] = pos.getY(i) * 1.5;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   // Vertex colour multiplies the rock albedo texture; values > 1 brighten the
   // upward-facing faces to a snow cap.
   const tmp = new THREE.Color();

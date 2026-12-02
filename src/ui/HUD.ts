@@ -16,6 +16,8 @@ export class HUD {
   private readonly stance: HTMLDivElement;
   private readonly noiseBar: HTMLDivElement;
   private readonly zone: HTMLDivElement;
+  private readonly stealth: HTMLDivElement;
+  private readonly detectBar: HTMLDivElement;
   private readonly guide: HTMLDivElement;
   private readonly toasts: HTMLDivElement;
   private readonly compass: HTMLDivElement;
@@ -41,6 +43,11 @@ export class HUD {
     this.promptText = el('span', '', '', this.prompt);
     const status = el('div', 'status', undefined, this.root);
     this.zone = el('div', 'zone', '', status);
+    this.stealth = el('div', 'stealth unseen', 'Unseen', status);
+    this.stealth.setAttribute('data-testid', 'stealth-status');
+    const detect = el('div', 'detect', undefined, status);
+    detect.title = 'Detection';
+    this.detectBar = el('div', '', undefined, detect);
     this.stance = el('div', 'stance', 'Standing', status);
     const noise = el('div', 'noise', undefined, status);
     this.noiseBar = el('div', '', undefined, noise);
@@ -105,8 +112,21 @@ export class HUD {
   }
 
   /** Per-frame status update. Heading is a compass bearing in degrees. */
-  update(dt: number, status: { stance: string; heading: number; nearBoundary: boolean; pointerLocked: boolean }): void {
+  update(
+    dt: number,
+    status: {
+      stance: string; heading: number; nearBoundary: boolean; pointerLocked: boolean;
+      visibility: 'visible' | 'hidden' | 'unseen'; detection: number;
+    },
+  ): void {
     this.stance.textContent = status.stance;
+    const label = status.visibility === 'visible' ? 'Visible' : status.visibility === 'hidden' ? 'Hidden' : 'Unseen';
+    if (this.stealth.textContent !== label) {
+      this.stealth.textContent = label;
+      this.stealth.className = `stealth ${status.visibility}`;
+    }
+    this.detectBar.style.width = `${Math.round(status.detection * 100)}%`;
+    this.detectBar.style.background = status.detection > 0.75 ? 'var(--ui-alert)' : status.detection > 0.3 ? 'var(--ui-warn)' : '#9fb3c0';
     this.noise = Math.max(0, this.noise - dt * 10);
     const frac = Math.min(1, this.noise / 16);
     this.noiseBar.style.width = `${frac * 100}%`;

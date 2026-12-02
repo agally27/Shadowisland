@@ -54,7 +54,7 @@ export const ISLAND_CONFIG: IslandConfig = {
   landBaseHeight: 14,
   hillHeight: 26,
   hillScale: 0.0042,
-  detailHeight: 0.55,
+  detailHeight: 0.7,
   valleys: { depth: 26, width: 0.11, scale: 0.0017 },
   coast: { cliffiness: 0.55, cliffSharpness: 0.07, rockiness: 5 },
   seaStacks: { height: 26, threshold: 0.62 },

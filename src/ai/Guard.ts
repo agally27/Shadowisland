@@ -6,7 +6,7 @@ import { AI_CONFIG, PHYSICS_CONFIG } from '../config/gameConfig';
 import { StateMachine } from './StateMachine';
 import { GUARD_STATES, type GuardStateId } from './GuardStates';
 import { VisionSensor, HearingSensor, type VisionTarget } from './perception/Perception';
-import { angleDelta, dampAngle } from '../utils/math';
+import { angleDelta, damp, dampAngle } from '../utils/math';
 
 export type Stimulus = { position: THREE.Vector3; kind: 'sight' | 'noise' | 'alarm' };
 
@@ -49,15 +49,26 @@ export class Guard {
   lastKnownPlayer: THREE.Vector3 | null = null;
   canSeePlayer = false;
   seeStrength = 0;
+  /** Player is within this guard's view cone/range but hidden by cover. */
+  playerInConeCovered = false;
   routeIndex = 0;
   routeDirection = 1;
   waitTimer = 0;
   /** Search waypoints generated around the last known position. */
   searchPoints: THREE.Vector3[] = [];
-  readonly route: THREE.Vector3[];
-  readonly waits: number[];
-  readonly mode: GuardPlacement['mode'];
-  readonly homeFacing: number;
+  route: THREE.Vector3[];
+  waits: number[];
+  mode: GuardPlacement['mode'];
+  homeFacing: number;
+  readonly walkSpeed: number;
+  readonly pauseChance: number;
+  /** Body yaw angular velocity (rad/s) for the animator. */
+  turnRate = 0;
+  /** Countdown to the next mid-route "stop and look" check. */
+  midRouteTimer = 0;
+  /** Body angle to turn toward while pausing (rad), or null. */
+  lookTarget: number | null = null;
+  private moveSpeed = 0;
   readonly vision: VisionSensor;
   readonly hearing = new HearingSensor(1);
   readonly fsm: StateMachine<Guard, GuardStateId>;
@@ -94,12 +105,17 @@ export class Guard {
       ? Math.atan2(-(this.route[1]!.x - this.route[0]!.x), -(this.route[1]!.z - this.route[0]!.z))
       : this.homeFacing;
 
+    const pc = placement.perception ?? {};
     this.vision = new VisionSensor(physics, {
-      range: AI_CONFIG.vision.range,
-      fovDeg: AI_CONFIG.vision.fovDeg,
+      range: pc.range ?? AI_CONFIG.vision.range,
+      fovDeg: pc.fovDeg ?? AI_CONFIG.vision.fovDeg,
       nearRange: AI_CONFIG.vision.nearRange,
       nearFovDeg: AI_CONFIG.vision.nearFovDeg,
+      detectionRadius: pc.detectionRadius ?? AI_CONFIG.vision.detectionRadius,
     });
+    this.walkSpeed = placement.walkSpeed ?? AI_CONFIG.walkSpeed;
+    this.pauseChance = placement.pauseChance ?? AI_CONFIG.patrol.pauseChance;
+    this.midRouteTimer = AI_CONFIG.patrol.midRouteCheckInterval * (0.5 + Math.random());
 
     const center = this.position.clone().add(new THREE.Vector3(0, 0.92, 0));
     this.body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(center.x, center.y, center.z));
@@ -112,8 +128,8 @@ export class Guard {
     this.indicator.renderOrder = 20;
     visual.root.add(this.indicator);
 
-    const fov = THREE.MathUtils.degToRad(AI_CONFIG.vision.fovDeg);
-    const fan = new THREE.CircleGeometry(AI_CONFIG.vision.range, 24, Math.PI / 2 - fov / 2, fov);
+    const fov = THREE.MathUtils.degToRad(this.vision.params.fovDeg);
+    const fan = new THREE.CircleGeometry(this.vision.params.range, 24, Math.PI / 2 - fov / 2, fov);
     fan.rotateX(-Math.PI / 2);
     this.visionDebug = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
     this.visionDebug.position.y = 0.15;
@@ -155,6 +171,7 @@ export class Guard {
       const r = this.vision.evaluate(this.eye(), this.lookDirection(), target, rangeMultiplier);
       this.seeStrength = r.strength;
       this.canSeePlayer = r.strength > 0.02;
+      this.playerInConeCovered = r.inCone && !this.canSeePlayer;
       if (this.canSeePlayer) this.lastKnownPlayer = target.position.clone();
     }
     if (this.canSeePlayer) {
@@ -184,19 +201,23 @@ export class Guard {
     return Math.abs(angleDelta(this.facing, desired));
   }
 
-  /** Walk toward a point; returns true when within tolerance. */
-  moveTowards(point: THREE.Vector3, speed: number, dt: number): boolean {
+  /**
+   * Walk toward a point; returns true when within `tolerance`. Guards turn on
+   * the spot before setting off on a sharply different heading, accelerate
+   * and decelerate smoothly, and ease off while turning.
+   */
+  moveTowards(point: THREE.Vector3, speed: number, dt: number, tolerance: number = AI_CONFIG.waypointTolerance): boolean {
     const dx = point.x - this.position.x;
     const dz = point.z - this.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < AI_CONFIG.waypointTolerance) {
-      this.move(0, 0, dt);
+    if (dist < tolerance) {
       return true;
     }
-    const turn = this.faceTowards(point, dt);
-    // Slow down while turning sharply so guards do not moonwalk.
-    const s = speed * Math.max(0.2, 1 - turn / 1.4);
-    this.move((dx / dist) * s, (dz / dist) * s, dt);
+    const turn = this.faceTowards(point, dt, this.moveSpeed < 0.3 ? 4 : AI_CONFIG.turnLambda);
+    const turningInPlace = turn > AI_CONFIG.patrol.turnInPlaceAngle && this.moveSpeed < 0.5;
+    const target = turningInPlace ? 0 : speed * Math.max(0.25, 1 - turn / 1.6) * Math.min(1, dist / 1.2 + 0.35);
+    this.moveSpeed = damp(this.moveSpeed, target, AI_CONFIG.patrol.acceleration, dt);
+    this.move((dx / dist) * this.moveSpeed, (dz / dist) * this.moveSpeed, dt);
     // Stuck detection: if barely progressing for 2.5 s, report arrival.
     this.stuckTimer += dt;
     if (this.stuckTimer > 2.5) {
@@ -206,6 +227,13 @@ export class Guard {
       if (progressed < 0.5) return true;
     }
     return false;
+  }
+
+  /** Decelerate to a stop (keeps gravity / ground contact). */
+  halt(dt: number): void {
+    this.moveSpeed = damp(this.moveSpeed, 0, AI_CONFIG.patrol.acceleration * 2, dt);
+    const a = this.facing;
+    this.move(-Math.sin(a) * this.moveSpeed, -Math.cos(a) * this.moveSpeed, dt);
   }
 
   /** Apply a horizontal velocity for this frame via the character controller (adds gravity). */
@@ -223,11 +251,16 @@ export class Guard {
   }
 
   update(dt: number): void {
+    const before = this.facing;
     this.fsm.update(dt);
+    this.turnRate = dt > 0 ? angleDelta(before, this.facing) / dt : 0;
     this.syncVisual();
     const st = this.state;
     const alertness = st === 'alert' ? 1 : st === 'patrol' || st === 'returning' ? 0 : 0.5;
-    this.visual.animator.update(dt, { speed: this.speed, stance: 'standing', grounded: true, verticalVelocity: 0, alertness });
+    this.visual.animator.update(dt, {
+      speed: this.speed, stance: 'standing', grounded: true, verticalVelocity: 0, alertness,
+      turnRate: this.turnRate, lookYaw: this.headYaw,
+    });
     // Indicator.
     const mat = this.indicator.material;
     if (st === 'alert') {
@@ -246,7 +279,22 @@ export class Guard {
   private syncVisual(): void {
     this.visual.root.position.copy(this.position);
     this.visual.root.rotation.y = this.facing;
-    this.visual.head.rotation.y = this.headYaw;
+  }
+
+  /** Debug / scripted: hold a fixed post facing a compass heading (deg). */
+  holdPosition(x: number, z: number, y: number, headingDeg: number): void {
+    this.route = [new THREE.Vector3(x, y, z)];
+    this.waits = [0];
+    this.mode = 'stationary';
+    this.homeFacing = -THREE.MathUtils.degToRad(headingDeg);
+    this.facing = this.homeFacing;
+    this.position.set(x, y, z);
+    this.body.setTranslation({ x, y: y + 0.92, z }, true);
+    this.body.setNextKinematicTranslation({ x, y: y + 0.92, z });
+    this.suspicion = 0;
+    this.canSeePlayer = false;
+    this.fsm.change('patrol');
+    this.syncVisual();
   }
 
   /** Reset to the start of the patrol (checkpoint reload). */

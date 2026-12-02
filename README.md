@@ -2,7 +2,15 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
-> **Status: build 0.2 (Arctic island environment).** The whole island can be explored on foot. Collision streams in around you, and the freezing sea is the only boundary. The island has mountain ranges with crags, carved valleys, a rocky coastline with cliffs and sea stacks, graded winding roads and snow-laden spruce forests. The detailed **Military Heliport** installation includes a large helipad, security gates, an HQ, a garage, trucks, floodlights, watchtowers and perimeter fencing, plus guards, searchlights, cameras and a short mission. You start on a ridge overlooking it. The other seven zones exist as terrain pads, roads and, for two of them, landmark silhouettes. See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for what is planned and [ARCHITECTURE.md](ARCHITECTURE.md) for how it is built.
+> **Status: build 0.3 (environment detail, character quality and stealth foundation).** On top of build 0.2:
+> - **Operative:** a rebuilt winter soldier with proper walk, run and crouch animation, natural turning, and head-look toward the camera.
+> - **Guard patrols:** guards pause, look around and walk more naturally, and each can be configured individually.
+> - **Basic stealth:** hide behind objects, in spruce branches or behind snow banks. A HUD read-out (Visible / Hidden / Unseen) and a detection meter show whether it's working.
+> - **Footprints** for both the operative and the guards.
+> - **Installation detail:** snow banks around structures, debris and boulders, road tyre tracks and berms, exterior building dressing, an enterable HQ lobby, more equipment and fence warning signs.
+> - **Lighting:** industrial floodlights, a brighter, more readable night, and layered snowfall.
+>
+> **Build 0.2 (Arctic island environment).** The whole island can be explored on foot. Collision streams in around you, and the freezing sea is the only boundary. The island has mountain ranges with crags, carved valleys, a rocky coastline with cliffs and sea stacks, graded winding roads and snow-laden spruce forests. The detailed **Military Heliport** installation includes a large helipad, security gates, an HQ, a garage, trucks, floodlights, watchtowers and perimeter fencing, plus guards, searchlights, cameras and a short mission. You start on a ridge overlooking it. The other seven zones exist as terrain pads, roads and, for two of them, landmark silhouettes. See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for what is planned and [ARCHITECTURE.md](ARCHITECTURE.md) for how it is built.
 
 This is an original intellectual property. All geometry, textures and sounds are generated procedurally at runtime, so the repository contains no third-party art.
 
@@ -36,6 +44,8 @@ Open the URL and click **Begin Infiltration**. The mouse is captured (pointer lo
 | H | Toggle the on-screen control guide |
 | ` (backquote) or F2 | Performance overlay |
 | F4 | Debug: show guard vision cones |
+
+**Stealth basics.** Guards see in a cone, and notice you in any direction within a few metres. Crouching halves how visible you are and keeps you quieter. Containers, buildings, vehicles, snow piles and banks, and spruce branches all block line of sight. The HUD at the bottom left shows **Unseen** (no guard is looking your way), **Hidden** (a guard is looking your way but cover blocks the view) or **Visible**, plus a detection meter. Guards leave footprints you can read; so do you.
 
 Crouch is also bound to **C** because browsers reserve **Ctrl+W** to close the tab, and a web page cannot block it. Bindings are defined in [`src/config/controls.ts`](src/config/controls.ts).
 
@@ -83,7 +93,8 @@ The suite (`tests/e2e/`) covers:
 - the perf overlay
 - the full mission flow: door, intel pickup and the three objectives
 - guard patrols, and a guard detecting a player standing in plain sight
-- streamed terrain collision far from the base, the sea boundary, and collision with the HQ and parked trucks
+- streamed terrain collision far from the base, the sea boundary, collision with the HQ and parked trucks, and the enterable HQ lobby
+- stealth: hiding behind a container avoids detection, stepping into the open gets you seen and detected, crouching slows detection, and footprints appear
 
 The tests run Chromium with SwiftShader (software WebGL), so they work on CI machines without a GPU. Frame rates there are very low, so the tests wait on **rendered frames** rather than wall-clock time. If browsers are not installed on your machine, run `npx playwright install chromium` once.
 
@@ -130,9 +141,9 @@ tests/e2e/      Playwright tests
 
 - **Only the Heliport has gameplay content.** The rest of the island can be explored, but the other zones are terrain, roads and landmark silhouettes only.
 - **Buildings, vehicles and trees are still procedural placeholders.** They use bevelled panels, layered detail, branch cards and snow-cover shading, but they are not authored art. They can be replaced per asset through the manifest.
-- **Characters are procedural placeholders:** rigid skinned primitives with procedural animation. Authored rigged models are planned.
+- **Characters are procedural.** The build 0.3 soldier is far more detailed, with organic limbs, winter kit and full gait animation, but it uses rigid skinning, so there are no deforming cloth or joints. Authored rigged models plug in through the `CharacterAnimator` interface.
 - **Guards steer straight at their target** and have no navmesh. They collide with the world through the character controller but can get stuck behind large obstacles; when that happens they give up and resume patrol after a few seconds.
-- **No combat, takedowns or hiding mechanics yet.** If a guard on alert reaches you, you are captured and the mission restarts from the last checkpoint.
+- **Stealth is a foundation, not the full system.** Light and shadow only affect detection through simple range factors, and there's no lean or peek, no body-hiding, no distractions, no combat and no takedowns. If a guard on alert reaches you, you're captured and restart from the last checkpoint.
 - **Checkpoints are kept in memory only** and do not persist across page reloads.
 - **Time of day and weather are presets**, not a continuous cycle.
 - **Texture resolution is fixed at first load.** Changing quality mid-session updates everything else; reload to change texture size.

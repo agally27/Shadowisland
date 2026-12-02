@@ -34,6 +34,9 @@ export class AISystem {
   hearingFactor = 1;
   /** Scales sight range (darkness, weather). */
   visibilityFactor = 1;
+  /** Called for each guard footstep (footprints in the snow). */
+  onGuardStep: ((position: THREE.Vector3, facing: number, side: 1 | -1) => void) | null = null;
+  private readonly stepDistance = new Map<Guard, { d: number; side: 1 | -1; last: THREE.Vector3 }>();
 
   constructor(private readonly events: EventBus<GameEvents>, physics: PhysicsWorld) {
     this.sharedController = physics.world.createCharacterController(0.02);
@@ -42,6 +45,24 @@ export class AISystem {
     this.sharedController.enableSnapToGround(0.5);
     this.sharedController.setSlideEnabled(true);
     events.on('noise', (n) => this.onNoise(n));
+  }
+
+  /**
+   * Stealth read-out for the HUD: 'visible' when any guard has line of sight,
+   * 'hidden' when the player is inside a guard's view but behind cover,
+   * otherwise 'unseen'. `detection` is the highest guard suspicion (0..1).
+   */
+  stealthStatus(): { visibility: 'visible' | 'hidden' | 'unseen'; detection: number } {
+    let visibility: 'visible' | 'hidden' | 'unseen' = 'unseen';
+    let detection = 0;
+    if (!this.enabled) return { visibility, detection };
+    for (const g of this.guards) {
+      detection = Math.max(detection, Math.min(1, g.suspicion));
+      if (g.canSeePlayer) visibility = 'visible';
+      else if (g.playerInConeCovered && visibility === 'unseen') visibility = 'hidden';
+    }
+    for (const s of this.searchlights) if (s.illuminating > 0) visibility = 'visible';
+    return { visibility, detection };
   }
 
   setDebug(on: boolean): void {
@@ -91,6 +112,7 @@ export class AISystem {
       const before = g.state;
       g.perceive(dt, target, rangeMul);
       g.update(dt);
+      this.trackSteps(g);
       if (g.state === 'alert') {
         anyAlert = true;
         if (before !== 'alert' && g.lastKnownPlayer) this.raiseAlarm(g.lastKnownPlayer);
@@ -106,6 +128,25 @@ export class AISystem {
     }
     if (anySeeing) for (const g of this.guards) if (g.state === 'alert') g.lastKnownPlayer = target.position.clone();
     this.updatePhase(dt, anyAlert, anySeeing);
+  }
+
+  private trackSteps(g: Guard): void {
+    if (!this.onGuardStep) return;
+    let s = this.stepDistance.get(g);
+    if (!s) {
+      s = { d: 0, side: 1, last: g.position.clone() };
+      this.stepDistance.set(g, s);
+    }
+    const moved = Math.hypot(g.position.x - s.last.x, g.position.z - s.last.z);
+    s.last.copy(g.position);
+    if (moved > 3) return; // teleport / reset
+    s.d += moved;
+    const stride = g.state === 'alert' ? 1.1 : 0.72;
+    if (s.d >= stride) {
+      s.d -= stride;
+      s.side = s.side === 1 ? -1 : 1;
+      this.onGuardStep(g.position, g.facing, s.side);
+    }
   }
 
   private setPhase(phase: AlertPhase, timer: number): void {

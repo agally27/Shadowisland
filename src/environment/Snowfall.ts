@@ -8,10 +8,17 @@ import * as THREE from 'three';
 export class Snowfall {
   readonly points: THREE.Points;
   private readonly material: THREE.ShaderMaterial;
-  private readonly boxSize = new THREE.Vector3(70, 36, 70);
+  private readonly boxSize: THREE.Vector3;
   private maxCount: number;
 
-  constructor(count: number) {
+  /**
+   * @param count flake count
+   * @param box   size of the camera-wrapped volume (near layer small & dense,
+   *              far layer large & sparse with bigger, fog-faded flakes)
+   * @param sizeScale flake size multiplier
+   */
+  constructor(count: number, box = new THREE.Vector3(70, 36, 70), sizeScale = 1) {
+    this.boxSize = box;
     this.maxCount = count;
     const geo = new THREE.BufferGeometry();
     const seeds = new Float32Array(count * 4);
@@ -38,6 +45,7 @@ export class Snowfall {
         uPixelRatio: { value: 1 },
         uFogColor: { value: new THREE.Color() },
         uFogDensity: { value: 0.002 },
+        uSize: { value: sizeScale },
       },
       vertexShader: /* glsl */ `
         attribute vec4 aSeed;
@@ -48,6 +56,7 @@ export class Snowfall {
         uniform float uFall;
         uniform float uIntensity;
         uniform float uPixelRatio;
+        uniform float uSize;
         varying float vAlpha;
         varying float vDepth;
         void main() {
@@ -62,7 +71,7 @@ export class Snowfall {
           p = mod(p - origin, uBox) + origin;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          float size = (0.045 + aSeed.z * 0.05) * uPixelRatio * 600.0;
+          float size = (0.045 + aSeed.z * 0.05) * uSize * uPixelRatio * 600.0;
           gl_PointSize = clamp(size / -mv.z, 1.0, 22.0 * uPixelRatio);
           // Fade at the edges of the box and by the active intensity fraction.
           vec3 rel = abs(p - uCamera) / (uBox * 0.5);
@@ -83,6 +92,8 @@ export class Snowfall {
           float a = smoothstep(0.5, 0.1, d) * vAlpha;
           if (a < 0.01) discard;
           float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth * 40.0);
+          // Distant flakes dissolve into the fog rather than popping.
+          a *= 1.0 - fog * 0.7;
           gl_FragColor = vec4(mix(uColor, uFogColor, fog * 0.6), a);
           #include <colorspace_fragment>
         }

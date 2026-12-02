@@ -7,6 +7,7 @@ const SNOWABLE = new Set<string>([
   'concrete', 'concreteDark', 'asphalt', 'corrugatedOlive', 'corrugatedGrey', 'corrugatedWhite',
   'metalDark', 'metalPainted', 'metalYellow', 'steel', 'rubber', 'wood', 'hazard', 'fabricDark',
   'vehicleOlive', 'vehicleGrey', 'vehicleWhite', 'claddingGreen', 'claddingRust', 'claddingSand', 'concretePanel', 'canvas',
+  'sandbag', 'tentCanvas', 'signYellow',
 ]);
 
 /** Container / vehicle paint palette (linear-ish sRGB hex). */
@@ -20,7 +21,7 @@ export type MaterialKey =
   | 'wood' | 'helipad' | 'hazard' | 'fabricDark' | 'rock' | 'bark' | 'interiorFloor' | 'interiorWall' | 'paper'
   | 'chainLink' | 'vehicleOlive' | 'vehicleGrey' | 'vehicleWhite'
   | 'claddingGreen' | 'claddingRust' | 'claddingSand' | 'concretePanel' | 'canvas'
-  | 'furniture' | 'furnitureMetal' | 'floodLens';
+  | 'furniture' | 'furnitureMetal' | 'floodLens' | 'sandbag' | 'tentCanvas' | 'signYellow';
 
 /**
  * Shared PBR material cache. Sharing materials (rather than creating one per
@@ -207,6 +208,12 @@ export class MaterialLibrary {
         return new THREE.MeshStandardMaterial({ color: 0x5b6457, map: t.grime, roughness: 0.5, metalness: 0.45 });
       case 'floodLens':
         return this.emissive(0xfff0d8, 14, 0xffffff);
+      case 'sandbag':
+        return new THREE.MeshStandardMaterial({ color: 0x8a7e62, normalMap: t.fabricNormal, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.97 });
+      case 'tentCanvas':
+        return new THREE.MeshStandardMaterial({ color: 0xc9c7b8, normalMap: t.fabricNormal, side: THREE.DoubleSide, roughness: 0.95 });
+      case 'signYellow':
+        return new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.6, metalness: 0.2 });
       case 'paper':
         return new THREE.MeshStandardMaterial({ color: 0xe9e2c8, roughness: 0.9, emissive: 0x332e20, emissiveIntensity: 0.4 });
     }

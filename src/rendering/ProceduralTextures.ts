@@ -226,8 +226,10 @@ export function createTextureSet(size: number, anisotropy: number): TextureSet {
         }
       }
     });
-  const camoOperative = camo(71, ['#7a828a', '#9aa1a8', '#5f666e', '#b5bbc1']);
-  const camoGuard = camo(72, ['#c9ced3', '#aeb4ba', '#e3e6e9', '#8e959c']);
+  // Operative: winter over-whites broken with grey and olive (reads against snow and dark).
+  const camoOperative = camo(71, ['#d2d6d8', '#8d949a', '#5d6458', '#eef0f1']);
+  // Garrison: grey-blue winter pattern, distinct from the operative.
+  const camoGuard = camo(72, ['#9aa3ad', '#7c8691', '#c2c9d0', '#5f6a75']);
   const fabricNormal = normalMapFromHeight(tileableNoise(half, 32, 2, 73), half, 0.8);
 
   const woodAlbedo = canvasTexture(half, (ctx, n) => {

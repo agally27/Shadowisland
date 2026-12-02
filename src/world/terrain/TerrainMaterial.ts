@@ -7,7 +7,7 @@ import type { TextureSet } from '../../rendering/ProceduralTextures';
  * per-vertex `aRock` weight on steep slopes.
  */
 /** Shared time uniform for animated terrain effects (surf foam). */
-export const TERRAIN_UNIFORMS = { uTime: { value: 0 } };
+export const TERRAIN_UNIFORMS = { uTime: { value: 0 }, uSparkle: { value: 1 }, uWindDir: { value: new THREE.Vector2(0.82, 0.57) } };
 
 export function createTerrainMaterial(textures: TextureSet): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
@@ -22,18 +22,23 @@ export function createTerrainMaterial(textures: TextureSet): THREE.MeshStandardM
   mat.onBeforeCompile = (shader) => {
     shader.uniforms['uRockMap'] = { value: textures.rockAlbedo };
     shader.uniforms['uTime'] = TERRAIN_UNIFORMS.uTime;
+    shader.uniforms['uSparkle'] = TERRAIN_UNIFORMS.uSparkle;
+    shader.uniforms['uWindDir'] = TERRAIN_UNIFORMS.uWindDir;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
         attribute float aRock;
+        attribute vec2 aRoad;
         varying float vRock;
+        varying vec2 vRoad;
         varying vec3 vTerrainPos;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vRock = aRock;
+        vRoad = aRoad;
         vTerrainPos = (modelMatrix * vec4(position, 1.0)).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -42,6 +47,9 @@ export function createTerrainMaterial(textures: TextureSet): THREE.MeshStandardM
         `#include <common>
         uniform sampler2D uRockMap;
         uniform float uTime;
+        uniform float uSparkle;
+        uniform vec2 uWindDir;
+        varying vec2 vRoad;
         varying float vRock;
         float tHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
         float tNoise(vec2 p) {
@@ -63,6 +71,18 @@ export function createTerrainMaterial(textures: TextureSet): THREE.MeshStandardM
           vec3 rockCol = mix(rock * 1.1, vec3(0.78, 0.82, 0.88), ledge * 0.4);
           diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, vRock);
         }
+        // Roads: compacted, icy tyre tracks per lane; brighter ploughed berms.
+        float trackMask = 0.0;
+        if (vRoad.y > 0.0 && vRoad.x < vRoad.y + 3.0) {
+          float d = vRoad.x;
+          float t1 = vRoad.y > 4.0 ? 1.3 : 0.95;
+          float t2 = vRoad.y > 4.0 ? 3.15 : 99.0;
+          float breakup = 0.55 + 0.45 * tNoise(vTerrainPos.xz * 0.9);
+          trackMask = (smoothstep(0.34, 0.1, abs(d - t1)) + smoothstep(0.34, 0.1, abs(d - t2))) * breakup;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.76, 0.84), clamp(trackMask, 0.0, 1.0) * 0.75);
+          float berm = smoothstep(vRoad.y, vRoad.y + 0.6, d) * (1.0 - smoothstep(vRoad.y + 1.8, vRoad.y + 3.0, d));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), berm * 0.55);
+        }
         // Surf and shore ice at the waterline, gently pulsing with the swell.
         {
           float swell = sin(uTime * 0.7 + vTerrainPos.x * 0.05 + vTerrainPos.z * 0.04) * 0.18;
@@ -75,7 +95,34 @@ export function createTerrainMaterial(textures: TextureSet): THREE.MeshStandardM
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.95, vRock);`,
+        roughnessFactor = mix(roughnessFactor, 0.95, vRock);
+        roughnessFactor = mix(roughnessFactor, 0.5, clamp(trackMask, 0.0, 1.0) * 0.6);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          // Second, rotated sample breaks up tiling; wind ripples (sastrugi)
+          // run across the prevailing wind on open snow.
+          vec2 ruv = mat2(0.8, -0.6, 0.6, 0.8) * vTerrainPos.xz * 0.031;
+          vec3 n2 = texture2D(normalMap, ruv).xyz * 2.0 - 1.0;
+          float open = (1.0 - vRock) * (1.0 - clamp(trackMask, 0.0, 1.0));
+          float phase = dot(vTerrainPos.xz, uWindDir) * 3.4 + tNoise(vTerrainPos.xz * 0.12) * 9.0;
+          float ripple = sin(phase) * 0.13 * open * smoothstep(-0.2, 0.6, tNoise(vTerrainPos.xz * 0.05));
+          vec3 extra = vec3(n2.xy * 0.45 + uWindDir * ripple, 0.0);
+          normal = normalize(normal + tbn * extra);
+        }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          // Sparse ice-crystal glints that twinkle as the viewer moves.
+          vec2 cell = floor(vTerrainPos.xz * 11.0);
+          float g = fract(sin(dot(cell + floor(cameraPosition.xz * 0.7), vec2(12.9898, 78.233))) * 43758.5453);
+          float glint = step(0.9975, g) * (1.0 - vRock) * (1.0 - clamp(trackMask, 0.0, 1.0));
+          totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * glint * uSparkle * 0.9;
+        }`,
       );
   };
   return mat;

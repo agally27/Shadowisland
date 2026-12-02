@@ -67,6 +67,13 @@ export const buildFence: PrefabBuilder = (ctx, p) => {
     minY = Math.min(minY, y);
     maxY = Math.max(maxY, y);
     k.cylinder(0.05, height + 0.6, x, y - 0.5, z, m.get('steel'), { segments: 6 });
+    // Warning sign every few posts, facing outward.
+    if (i % 5 === 2 && i < spans) {
+      const sign = k.box(0.6, 0.42, 0.03, x + Math.sin(yaw) * 0.08, y + 1.3, z + Math.cos(yaw) * 0.08, m.get('signYellow'), { ry: yaw, cast: false });
+      sign.rotation.y = yaw;
+      const stripe = k.box(0.62, 0.08, 0.035, x + Math.sin(yaw) * 0.09, y + 1.48, z + Math.cos(yaw) * 0.09, m.get('hazard'), { ry: yaw, cast: false });
+      stripe.rotation.y = yaw;
+    }
     // Outrigger arm carrying barbed wire.
     const arm = k.box(0.05, 0.6, 0.05, x, y + height, z, m.get('steel'), { cast: false });
     arm.rotation.set(Math.cos(yaw) * 0.6, 0, Math.sin(yaw) * 0.6);

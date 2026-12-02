@@ -4,6 +4,7 @@ import { buildBarracks, buildControlTower, buildGuardBooth, buildHangar, buildPe
 import { buildCommsMast, buildCrane, buildFence, buildGenerator, buildJerseyBarrier, buildLampPost, buildRadome, buildWatchtower } from './military';
 import { buildBarrelGroup, buildContainer, buildCrateStack, buildFuelTank, buildHelipad } from './props';
 import { buildHelicopter, buildSubmarine } from './vehicles';
+import { buildAmmoCrates, buildLightTrailer, buildSandbags, buildSnowmobile, buildSupplyTent } from './equipment';
 import { buildFloodMast, buildHeadquarters, buildHelipadLarge, buildSatDish, buildSecurityGate, buildTruck, buildVehicleGarage } from './installation';
 import type { AssetId } from '../../../assets/manifest';
 
@@ -36,4 +37,9 @@ export const PREFAB_REGISTRY: Record<StructureType, { build: PrefabBuilder; asse
   vehicleGarage: { build: buildVehicleGarage, assetId: 'structure.garage' },
   helipadLarge: { build: buildHelipadLarge },
   satDish: { build: buildSatDish },
+  sandbags: { build: buildSandbags },
+  snowmobile: { build: buildSnowmobile },
+  lightTrailer: { build: buildLightTrailer },
+  supplyTent: { build: buildSupplyTent },
+  ammoCrates: { build: buildAmmoCrates },
 };

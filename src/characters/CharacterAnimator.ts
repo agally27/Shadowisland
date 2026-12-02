@@ -11,6 +11,10 @@ export interface LocomotionState {
   verticalVelocity: number;
   /** 0..1, raised weapon / alert posture (guards). */
   alertness?: number;
+  /** Yaw angular velocity (rad/s), used to lean into turns. */
+  turnRate?: number;
+  /** Desired head yaw relative to the body (rad), e.g. toward the camera's view. */
+  lookYaw?: number;
 }
 
 /**

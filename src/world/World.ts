@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { COLLISION_STREAMING, ISLAND_CONFIG } from '../config/world/island';
 import { ZONES, getZone, type ZoneConfig } from '../config/world/zones';
 import { ROADS } from '../config/world/roads';
-import { HELIPORT_STRUCTURES, LANDMARK_STRUCTURES, type StructurePlacement } from '../config/world/heliportLayout';
+import { HELIPORT_GUARDS, HELIPORT_STRUCTURES, LANDMARK_STRUCTURES, type StructurePlacement } from '../config/world/heliportLayout';
+import { scatterDebris } from './structures/Debris';
 import type { QualityPreset } from '../config/quality';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import type { EventBus } from '../core/EventBus';
@@ -69,12 +70,13 @@ export class World {
   readonly collision: TerrainColliderStreamer;
   readonly structures = new Map<string, BuiltStructure>();
   readonly playableZone: ZoneConfig = getZone('heliport');
+  debrisCount = 0;
   private readonly providers: StructureZoneProvider[] = [];
 
   /** Points kept clear of trees (e.g. the player insertion point). */
   private readonly clearings: Array<{ x: number; z: number; r: number }> = [];
 
-  constructor(deps: WorldDeps, clearings: Array<{ x: number; z: number; r: number }> = []) {
+  constructor(private readonly deps: WorldDeps, clearings: Array<{ x: number; z: number; r: number }> = []) {
     this.clearings = clearings;
     this.group.name = 'world';
     deps.scene.add(this.group);
@@ -120,6 +122,14 @@ export class World {
     await progress(0.65, 'Constructing installations');
     await this.zones.loadAll();
     for (const p of this.providers) for (const s of p.built) this.structures.set(s.id, s);
+    await progress(0.75, 'Weathering the installation');
+    // Commit new structure colliders to the query pipeline before overlap tests.
+    this.deps.physics.step(1 / 60);
+    const debris = scatterDebris(
+      this.playableZone, HELIPORT_STRUCTURES, HELIPORT_GUARDS, this.sampler, this.deps.physics, this.deps.materials, ISLAND_CONFIG.seed + 31,
+    );
+    this.group.add(debris.group);
+    this.debrisCount = debris.placed;
     await progress(0.8, 'World ready');
   }
 

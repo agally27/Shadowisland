@@ -27,6 +27,10 @@ export interface TimeOfDayPreset {
   artificialLights: boolean;
   /** 0..1 perception multiplier for guards' sight range in this lighting. */
   visibility: number;
+  /** Intensity multiplier for industrial floodlights / light towers. */
+  industrialLight: number;
+  /** Snowflake brightness (relative); low light dims distant flakes. */
+  snowBrightness: number;
 }
 
 export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
@@ -49,6 +53,8 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     exposure: 0.95,
     artificialLights: true,
     visibility: 0.85,
+    industrialLight: 0.6,
+    snowBrightness: 0.95,
   },
   overcast: {
     label: 'Overcast Day',
@@ -69,6 +75,8 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     exposure: 0.7,
     artificialLights: false,
     visibility: 1,
+    industrialLight: 0,
+    snowBrightness: 0.9,
   },
   dusk: {
     label: 'Arctic Dusk',
@@ -89,26 +97,30 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     exposure: 1.05,
     artificialLights: true,
     visibility: 0.75,
+    industrialLight: 0.85,
+    snowBrightness: 0.85,
   },
   night: {
     label: 'Polar Night',
     sunElevation: 28,
     sunAzimuth: 200,
     sunColor: 0x9db4ff,
-    sunIntensity: 0.45,
-    skyZenith: 0x060b16,
-    skyHorizon: 0x1c2638,
-    skyGround: 0x151b26,
+    sunIntensity: 0.62,
+    skyZenith: 0x070d1a,
+    skyHorizon: 0x22304a,
+    skyGround: 0x171e2a,
     sunGlow: 0x5c74b0,
-    hemiSky: 0x3a4d73,
-    hemiGround: 0x10141c,
-    hemiIntensity: 0.55,
-    envIntensity: 0.35,
-    fogColor: 0x1a2232,
-    fogDensity: 0.0028,
-    exposure: 1.35,
+    hemiSky: 0x4a6090,
+    hemiGround: 0x151a24,
+    hemiIntensity: 0.75,
+    envIntensity: 0.45,
+    fogColor: 0x1f2a3e,
+    fogDensity: 0.0026,
+    exposure: 1.55,
     artificialLights: true,
     visibility: 0.5,
+    industrialLight: 1,
+    snowBrightness: 0.6,
   },
 };
 

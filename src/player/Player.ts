@@ -8,6 +8,7 @@ import type { SurfaceKind } from '../world/terrain/TerrainHeightSampler';
 import { PlayerController } from './PlayerController';
 import type { ThirdPersonCamera } from './ThirdPersonCamera';
 import { NOISE_CONFIG } from '../config/gameConfig';
+import { angleDelta } from '../utils/math';
 
 export interface FootstepListener {
   (surface: SurfaceKind, intensity: number): void;
@@ -89,11 +90,15 @@ export class Player {
       this.onFootstep?.(this.surfaceAt(this.position.x, this.position.z), 1.4);
     }
     this.syncVisual();
+    // Head follows the camera's view when it is roughly ahead of the body.
+    const rel = angleDelta(this.controller.facing, camera.yaw);
     this.visual.animator.update(dt, {
       speed: this.controller.actualSpeed,
       stance: this.controller.stance,
       grounded: this.controller.grounded,
       verticalVelocity: this.controller.velocity.y,
+      turnRate: this.controller.turnRate,
+      lookYaw: Math.abs(rel) < 1.9 ? rel : 0,
     });
   }
 

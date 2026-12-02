@@ -18,6 +18,8 @@ export interface QualityPreset {
   vegetationDistance: number;
   vegetationHighDetailDistance: number;
   dynamicSpotLights: boolean;
+  /** Real (shadowless) spotlights for floodlight masts / light towers. */
+  industrialLights: number;
   textureSize: number;
   anisotropy: number;
 }
@@ -39,6 +41,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     vegetationDistance: 420,
     vegetationHighDetailDistance: 70,
     dynamicSpotLights: false,
+    industrialLights: 0,
     textureSize: 256,
     anisotropy: 1,
   },
@@ -58,6 +61,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     vegetationDistance: 650,
     vegetationHighDetailDistance: 110,
     dynamicSpotLights: true,
+    industrialLights: 2,
     textureSize: 512,
     anisotropy: 4,
   },
@@ -77,6 +81,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     vegetationDistance: 900,
     vegetationHighDetailDistance: 150,
     dynamicSpotLights: true,
+    industrialLights: 4,
     textureSize: 1024,
     anisotropy: 8,
   },
@@ -96,6 +101,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     vegetationDistance: 1200,
     vegetationHighDetailDistance: 200,
     dynamicSpotLights: true,
+    industrialLights: 6,
     textureSize: 1024,
     anisotropy: 16,
   },

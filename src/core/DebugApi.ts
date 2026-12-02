@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
 import type { GameSettings } from './Settings';
+import { GROUPS } from './PhysicsWorld';
 
 /**
  * Read-mostly automation / diagnostics hooks exposed on `window.__shadowIsland`.
@@ -18,7 +19,9 @@ export interface ShadowIslandDebugApi {
   pause(): void;
   resume(): void;
   settings(patch?: Partial<GameSettings>): GameSettings;
-  guards(): Array<{ id: string; state: string; x: number; z: number; suspicion: number }>;
+  guards(): Array<{ id: string; state: string; x: number; z: number; suspicion: number; facing: number; canSee: boolean; inCone: boolean }>;
+  /** Diagnostics: first collider hit between two points on the AI vision ray filter (null = clear). */
+  lineOfSight(a: number[], b: number[]): { distance: number; point: number[] } | null;
   alertPhase(): string;
   objectives(): { index: number; complete: boolean };
   inventory(): string[];
@@ -34,6 +37,12 @@ export interface ShadowIslandDebugApi {
   /** Diagnostics: skip rendering (measures simulation CPU in isolation). */
   setRenderEnabled(on: boolean): void;
   interactionPrompt(): string | null;
+  /** Stealth read-out: visibility state and highest guard suspicion. */
+  stealth(): { visibility: string; detection: number };
+  /** Pin a guard to a post facing a compass heading (deterministic stealth tests). */
+  holdGuard(id: string, x: number, z: number, headingDeg: number): void;
+  /** Number of live footprint decals. */
+  footprints(): number;
   searchlights(): Array<{ id: string; lamp: number[]; dir: number[]; tracking: boolean }>;
 }
 
@@ -76,7 +85,19 @@ export function installDebugApi(game: Game): void {
       if (patch) game.settings.update(patch);
       return { ...game.settings.get() };
     },
-    guards: () => game.ai.guards.map((g) => ({ id: g.id, state: g.state, x: g.position.x, z: g.position.z, suspicion: g.suspicion })),
+    guards: () =>
+      game.ai.guards.map((g) => ({
+        id: g.id, state: g.state, x: g.position.x, z: g.position.z, suspicion: g.suspicion,
+        facing: g.facing, canSee: g.canSeePlayer, inCone: g.playerInConeCovered || g.canSeePlayer,
+      })),
+    lineOfSight: (a, b) => {
+      const pa = new THREE.Vector3(a[0], a[1], a[2]);
+      const pb = new THREE.Vector3(b[0], b[1], b[2]);
+      const dir = pb.clone().sub(pa);
+      const len = dir.length();
+      const hit = game.physics.castRay(pa, dir.normalize(), len, GROUPS.visionQuery);
+      return hit ? { distance: hit.distance, point: hit.point.toArray() } : null;
+    },
     alertPhase: () => game.ai.phase,
     objectives: () => ({ index: game.mission.progressIndex, complete: game.mission.isComplete }),
     inventory: () => game.inventory.list().map((i) => i.id),
@@ -102,6 +123,14 @@ export function installDebugApi(game: Game): void {
       const el = document.querySelector('[data-testid="interaction-prompt"]');
       return el && !el.classList.contains('hidden') ? (el.textContent ?? '').replace(/^E/, '') : null;
     },
+    stealth: () => game.ai.stealthStatus(),
+    holdGuard: (id, x, z, heading) => {
+      const g = game.ai.guards.find((gg) => gg.id === id);
+      if (!g) throw new Error(`No guard ${id}`);
+      game.world.ensureCollision(x, z);
+      g.holdPosition(x, z, game.world.groundHeight(x, z), heading);
+    },
+    footprints: () => game.footprints?.count ?? 0,
     searchlights: () =>
       game.ai.searchlights.map((s) => ({ id: s.id, lamp: s.lampWorld.toArray(), dir: s.direction.toArray(), tracking: s.tracking })),
     sceneStats: () => {

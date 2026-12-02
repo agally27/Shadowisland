@@ -229,12 +229,13 @@ export class TerrainHeightSampler {
   }
 
   /** Road weight [0,1] and graded centre-line height at the nearest point. */
-  roadInfluence(x: number, z: number): { w: number; centerH: number; dist: number } {
+  roadInfluence(x: number, z: number): { w: number; centerH: number; dist: number; halfWidth: number } {
     const cell = this.roadGrid.get(`${Math.floor(x / ROAD_GRID)},${Math.floor(z / ROAD_GRID)}`);
-    if (!cell) return { w: 0, centerH: 0, dist: Infinity };
+    if (!cell) return { w: 0, centerH: 0, dist: Infinity, halfWidth: 0 };
     let best = 0;
     let centerH = 0;
     let bestDist = Infinity;
+    let halfWidth = 0;
     for (const { road, seg } of cell) {
       const r = this.roads[road]!;
       const c = closestOnSegment(x, z, r.xs[seg]!, r.zs[seg]!, r.xs[seg + 1]!, r.zs[seg + 1]!);
@@ -243,10 +244,11 @@ export class TerrainHeightSampler {
       if (w > best || (w === best && d < bestDist)) {
         best = w;
         bestDist = d;
+        halfWidth = r.halfWidth;
         centerH = r.hs[seg]! + (r.hs[seg + 1]! - r.hs[seg]!) * c.t;
       }
     }
-    return { w: best, centerH, dist: bestDist };
+    return { w: best, centerH, dist: bestDist, halfWidth };
   }
 
   /** Final ground height at world (x, z). */
@@ -255,7 +257,7 @@ export class TerrainHeightSampler {
   }
 
   /** Height plus the road / pad weights used to paint the surface. */
-  sample(x: number, z: number): { h: number; roadW: number; padW: number } {
+  sample(x: number, z: number): { h: number; roadW: number; padW: number; roadDist: number; roadHalfWidth: number } {
     const natural = this.naturalHeight(x, z, false);
     const pad = this.padBlend(x, z, natural);
     let h = pad.h;
@@ -263,8 +265,16 @@ export class TerrainHeightSampler {
     if (road.w > 0) h += (road.centerH - h) * road.w;
     const flat = Math.max(pad.w, road.w);
     const land = this.landMask(x, z);
-    h += this.noise.fbm(x * 0.045, z * 0.045, 3) * this.island.detailHeight * (1 - flat) * land;
-    return { h, roadW: road.w, padW: pad.w };
+    // Small drifts plus mid-scale wind-blown dunes off built surfaces.
+    const drift = this.noise.fbm(x * 0.045, z * 0.045, 3) * this.island.detailHeight
+      + this.detail.fbm(x * 0.013 + 7, z * 0.013 - 3, 2) * this.island.detailHeight * 1.4;
+    h += drift * (1 - flat) * land;
+    // Plough berms: snow pushed to both road edges.
+    if (road.halfWidth > 0) {
+      const t = (road.dist - road.halfWidth - 0.4) / 2.2;
+      if (t > 0 && t < 1) h += Math.sin(t * Math.PI) * 0.4 * (1 - pad.w) * land;
+    }
+    return { h, roadW: road.w, padW: pad.w, roadDist: road.dist, roadHalfWidth: road.halfWidth };
   }
 
   /** Low-frequency noise exposed for surface variation (vegetation density, colour). */

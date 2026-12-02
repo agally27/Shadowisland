@@ -14,6 +14,8 @@ export const COLLISION_GROUPS = {
   PLAYER: 0x0002,
   GUARD: 0x0004,
   TRIGGER: 0x0008,
+  /** Blocks AI line of sight only (foliage, snow banks); nothing collides with it. */
+  OCCLUDER: 0x0010,
 } as const;
 
 export const PLAYER_CONFIG = {
@@ -26,7 +28,9 @@ export const PLAYER_CONFIG = {
   groundAcceleration: 16,
   airAcceleration: 3,
   jumpVelocity: 6.8,
-  turnLambda: 12,
+  turnLambda: 10,
+  /** Cap on body rotation speed (rad/s) so turns read as natural, not snappy. */
+  maxTurnRate: 9,
   maxSlopeClimbDeg: 47,
   minSlopeSlideDeg: 52,
   stepHeight: 0.42,
@@ -51,6 +55,9 @@ export const CAMERA_CONFIG = {
   followLambda: 18,
   zoomLambda: 10,
   baseMouseSensitivity: 0.0022,
+  /** While running with an idle mouse, ease the camera in behind the operative. */
+  autoFollowDelay: 1.2,
+  autoFollowLambda: 1.4,
 } as const;
 
 /** Radius (m) at which actions emit noise that guards can hear. */
@@ -68,11 +75,26 @@ export const AI_CONFIG = {
   chaseSpeed: 5.4,
   turnLambda: 5,
   waypointTolerance: 0.6,
+  /** Patrol behaviour defaults (per-guard overrides in the layout). */
+  patrol: {
+    acceleration: 2.5,
+    pauseChance: 0.3,
+    pauseMin: 1.8,
+    pauseMax: 4.5,
+    /** Mid-route stop-and-look: average seconds between checks, and chance per check. */
+    midRouteCheckInterval: 14,
+    midRouteChance: 0.35,
+    /** Turn on the spot when the next heading is further away than this (rad). */
+    turnInPlaceAngle: 1.0,
+    cornerLookAhead: 2.2,
+  },
   vision: {
     range: 30,
     fovDeg: 105,
     nearRange: 4.5,
     nearFovDeg: 220,
+    /** All-round awareness radius (any direction, needs line of sight). */
+    detectionRadius: 2.5,
     eyeHeight: 1.65,
     checkInterval: 0.1,
   },
