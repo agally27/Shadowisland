@@ -100,7 +100,7 @@ export class PrefabKit {
   /** Bevelled box (base convention). Rounded edges catch light like real panels. */
   rbox(w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, o: SolidOpts & { radius?: number } = {}): THREE.Mesh {
     const r = Math.min(o.radius ?? 0.06, w / 2.01, h / 2.01, d / 2.01);
-    const geo = new RoundedBoxGeometry(w, h, d, 2, r);
+    const geo = new RoundedBoxGeometry(w, h, d, 1, r);
     const tile = o.tile ?? 2;
     const uv = geo.attributes['uv'] as THREE.BufferAttribute;
     const scale = Math.max(w, h, d) / tile;

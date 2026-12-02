@@ -143,6 +143,12 @@ export function installDebugApi(game: Game): void {
         const m = o as THREE.Mesh;
         if ((m.isMesh || (o as THREE.Points).isPoints) && (!o.frustumCulled || frustum.intersectsObject(o))) {
           stats[bucket] = (stats[bucket] ?? 0) + 1;
+          if (m.isMesh) {
+            const g = m.geometry;
+            const tris = (g.index ? g.index.count : g.attributes['position']!.count) / 3;
+            const inst = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : 1;
+            stats[`${bucket} tris`] = (stats[`${bucket} tris`] ?? 0) + Math.round(tris * inst);
+          }
         }
         for (const c of o.children) walk(c, bucket);
       };

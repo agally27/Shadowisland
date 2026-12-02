@@ -206,6 +206,16 @@ Procedural Web Audio covers gusting brown-noise wind, surface-dependent footstep
 
 Per-tree LOD cut triangles at the coast from 0.86 M to 0.34 M on `low`. The streaming budgets per frame are 3 ms for terrain meshes, 4 ms for vegetation cells and 6 ms for collision tiles, and they only run while something is missing. The new shaders add per-pixel work: terrain foam and rock, sky clouds and snow cover. That is cheap on a GPU but should be profiled on real hardware.
 
+**Build 0.3 measurements** (same software-rendered environment; spawn / inside the compound):
+
+| Quality | Draw calls | Triangles |
+| --- | --- | --- |
+| Low | ~320–330 | ~0.58–0.62 M |
+| High | ~400–410 | ~0.88–0.98 M |
+| Ultra (before tessellation trim; the AO pass re-renders the scene) | ~940–960 | ~2.9–3.4 M |
+
+Simulation CPU with rendering disabled is about 4.5–5.0 ms per frame (up from 3.1–3.4 ms in 0.2, because of more colliders and occluders, footprints and patrol logic), and the loop holds 60 FPS. A per-subsystem triangle breakdown (`__shadowIsland.sceneStats()`) found that guards were the biggest new cost. Trimming soldier and bevel tessellation cut each guard from about 14 k to about 5.7 k triangles, with no visible loss.
+
 **Measure on real hardware** with the overlay (`` ` `` or `?perf=1`); it shows FPS, draw calls, triangles, full-detail tree count, loaded collision tiles and simulation CPU. The target is 60 FPS on `high` on a reasonably capable desktop GPU, with `medium` and `low` for mid-range hardware.
 
 ## 6. Extending the game

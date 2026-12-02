@@ -74,9 +74,9 @@ function materialsFor(lib: MaterialLibrary, style: SoldierStyle): StyleMaterials
 /* ------------------------------------------------------------ geometry ---- */
 
 /** Organic limb: tapered capsule hanging down from its joint (y = 0 → -len). */
-function limb(rTop: number, rBottom: number, len: number, radial = 12): THREE.BufferGeometry {
+function limb(rTop: number, rBottom: number, len: number, radial = 9): THREE.BufferGeometry {
   const pts: THREE.Vector2[] = [];
-  const cap = 5;
+  const cap = 3;
   for (let i = 0; i <= cap; i++) {
     const a = (i / cap) * (Math.PI / 2);
     pts.push(new THREE.Vector2(Math.sin(a) * rBottom, -len + (1 - Math.cos(a)) * rBottom * 0.8));
@@ -89,12 +89,12 @@ function limb(rTop: number, rBottom: number, len: number, radial = 12): THREE.Bu
 }
 
 /** Lathe from (radius, y) pairs, bottom to top. */
-function lathe(profile: Array<[number, number]>, radial = 14): THREE.BufferGeometry {
+function lathe(profile: Array<[number, number]>, radial = 12): THREE.BufferGeometry {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), radial);
 }
 
 function rbox(w: number, h: number, d: number, r = 0.015): THREE.BufferGeometry {
-  return new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
+  return new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
 }
 
 function part(geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.Mesh {
@@ -196,14 +196,14 @@ export function createSoldier(lib: MaterialLibrary, style: SoldierStyle): Charac
   const skirt = part(lathe([[0.2, -0.16], [0.19, -0.05], [0.175, 0.05]]), M.parka, spine, 0, 0, 0);
   skirt.scale.set(1, 1, 0.78);
   const chest = bone(spine, 0, 0.17, 0);
-  const torso = part(lathe([[0.17, -0.14], [0.19, -0.02], [0.205, 0.12], [0.2, 0.22], [0.16, 0.3], [0.09, 0.34]], 16), M.parka, chest, 0, 0, 0);
+  const torso = part(lathe([[0.17, -0.14], [0.19, -0.02], [0.205, 0.12], [0.2, 0.22], [0.16, 0.3], [0.09, 0.34]], 14), M.parka, chest, 0, 0, 0);
   torso.scale.set(1, 1, 0.74);
   // Chest rig: plate bag, magazine pouches, radio pouch.
   part(rbox(0.34, 0.27, 0.07, 0.025), M.gear, chest, 0, 0.09, -0.135);
   for (const x of [-0.105, -0.035, 0.035, 0.105]) part(rbox(0.06, 0.12, 0.05, 0.012), M.webbing, chest, x, 0.0, -0.175);
   part(rbox(0.08, 0.11, 0.05, 0.012), M.webbing, chest, 0.14, 0.17, -0.17);
   // Collar / folded hood.
-  const collar = part(new THREE.TorusGeometry(0.1, 0.045, 8, 16), M.parka, chest, 0, 0.31, 0.01, Math.PI / 2);
+  const collar = part(new THREE.TorusGeometry(0.1, 0.045, 6, 12), M.parka, chest, 0, 0.31, 0.01, Math.PI / 2);
   collar.scale.set(1.05, 1, 0.9);
 
   // Backpack (operative: patrol pack with sleeping mat; guard: radio pack).
@@ -231,11 +231,11 @@ export function createSoldier(lib: MaterialLibrary, style: SoldierStyle): Charac
   const neck = bone(chest, 0, 0.33, 0);
   part(new THREE.CylinderGeometry(0.05, 0.058, 0.08, 10), M.face, neck, 0, 0.03, 0);
   const head = bone(neck, 0, 0.08, 0);
-  const skull = part(new THREE.SphereGeometry(0.1, 16, 12), M.face, head, 0, 0.09, -0.005);
+  const skull = part(new THREE.SphereGeometry(0.1, 12, 9), M.face, head, 0, 0.09, -0.005);
   skull.scale.set(0.92, 1.08, 1);
-  const helmet = part(new THREE.SphereGeometry(0.122, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), M.helmet, head, 0, 0.115, 0.005);
+  const helmet = part(new THREE.SphereGeometry(0.122, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.56), M.helmet, head, 0, 0.115, 0.005);
   helmet.scale.set(1, 0.94, 1.08);
-  part(new THREE.TorusGeometry(0.118, 0.012, 6, 20), M.webbing, head, 0, 0.1, 0.004, Math.PI / 2); // helmet band
+  part(new THREE.TorusGeometry(0.118, 0.012, 4, 14), M.webbing, head, 0, 0.1, 0.004, Math.PI / 2); // helmet band
   const goggles = part(rbox(0.16, 0.045, 0.04, 0.015), M.lens, head, 0, 0.1, -0.098);
   goggles.rotation.x = -0.15;
   if (op) {
@@ -245,7 +245,7 @@ export function createSoldier(lib: MaterialLibrary, style: SoldierStyle): Charac
   // Arms: clavicle offset shoulder, puffy sleeve, forearm, glove with thumb.
   const arm = (side: 1 | -1) => {
     const shoulder = bone(chest, side * 0.2, 0.25, 0);
-    part(new THREE.SphereGeometry(0.075, 12, 10), M.parka, shoulder, 0, 0, 0);
+    part(new THREE.SphereGeometry(0.075, 9, 6), M.parka, shoulder, 0, 0, 0);
     part(limb(0.07, 0.058, 0.29), M.parka, shoulder, 0, 0, 0);
     const elbow = bone(shoulder, 0, -0.29, 0);
     part(limb(0.058, 0.048, 0.25), M.parka, elbow, 0, 0, 0);

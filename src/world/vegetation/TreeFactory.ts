@@ -211,7 +211,7 @@ export function getBranchTexture(): THREE.Texture {
 export function createRockGeometry(seed: number): THREE.BufferGeometry {
   const rng = new SeededRandom(seed);
   // Indexed (shared vertices) so the displaced boulder shades smoothly.
-  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('normal').deleteAttribute('uv'));
+  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('normal').deleteAttribute('uv'));
   const pos = geo.attributes['position'] as THREE.BufferAttribute;
   const offsets = new Map<string, number>();
   for (let i = 0; i < pos.count; i++) {
