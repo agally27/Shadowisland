@@ -224,6 +224,8 @@ Per-tree LOD cut triangles at the coast from 0.86 M to 0.34 M on `low`. The stre
 
 Simulation CPU with rendering disabled is about 4.5–5.0 ms per frame (up from 3.1–3.4 ms in 0.2, because of more colliders and occluders, footprints and patrol logic), and the loop holds 60 FPS. A per-subsystem triangle breakdown (`__shadowIsland.sceneStats()`) found that guards were the biggest new cost. Trimming soldier and bevel tessellation cut each guard from about 14 k to about 5.7 k triangles, with no visible loss.
 
+**Visual-direction pass measurements** (same environment): Low ~380–450 draw calls / ~0.64–0.71 M triangles; High ~480–540 / ~0.94–1.12 M. Simulation CPU is ~5.2–6.2 ms per frame (more collision from crags, plus mist and steam updates), and the loop still holds 60 FPS with rendering disabled. The draw-call increase comes mainly from light shafts, interior dressing and crag instances per cell; batching keeps most of it to one call per material.
+
 **Measure on real hardware** with the overlay (`` ` `` or `?perf=1`); it shows FPS, draw calls, triangles, full-detail tree count, loaded collision tiles and simulation CPU. The target is 60 FPS on `high` on a reasonably capable desktop GPU, with `medium` and `low` for mid-range hardware.
 
 ## 6. Extending the game
