@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PrefabKit, bool, num, type PrefabBuilder } from '../PrefabKit';
-import { dressBuilding } from './details';
+import { dressBuilding, industrialInterior } from './details';
 
 /** Copy of a geometry facing the other way (for visible interior surfaces). */
 function flipped(geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -191,6 +191,13 @@ export const buildBarracks: PrefabBuilder = (ctx, p) => {
     // Ceiling light panels (emissive, bloom does the rest).
     k.box(1.2, 0.04, 0.5, -w * 0.2, floorY + wallH - 0.1, 0, m.get('lampBulb'), { cast: false });
     k.box(1.2, 0.04, 0.5, w * 0.28, floorY + wallH - 0.1, -0.5, m.get('lampBulb'), { cast: false });
+    industrialInterior(k, {
+      x0: -w / 2 + t, x1: w / 2 - t, z0: -d / 2 + t, z1: d / 2 - t, floorY, height: wallH, serviceWall: '-z',
+      signs: [
+        { text: 'OPS - 1', bands: ['#c9a227', '#9c2b20', '#3f7a4e'], x: -w * 0.05, y: floorY + 2.0, z: -d / 2 + t + 0.05, ry: 0, w: 2.2 },
+        { text: 'FLIGHT CTRL', bands: ['#c9a227'], x: w / 2 - t - 0.04, y: floorY + 2.1, z: -d * 0.15, ry: -Math.PI / 2, w: 1.8 },
+      ],
+    });
     k.anchor('intel', deskX + 0.5, floorY + 0.82, deskZ + 0.05);
     k.anchor('interiorLight', 0, floorY + wallH - 0.4, 0);
 

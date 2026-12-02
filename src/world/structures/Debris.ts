@@ -56,6 +56,7 @@ export function scatterDebris(
     reel: { geo: reel, mat: materials.get('wood'), list: [] },
     pallet: { geo: pallet, mat: materials.get('wood'), list: [] },
     tarp: { geo: tarp, mat: materials.get('canvas'), list: [] },
+    tarpY: { geo: tarp, mat: materials.get('tarpYellow'), list: [] },
     pile: { geo: pile, mat: materials.get('snow'), list: [] },
     rock: { geo: rock, mat: materials.get('rock'), list: [] },
   };
@@ -117,7 +118,7 @@ export function scatterDebris(
     } else if (roll < 0.6) {
       add('reel', x, y, z, 1, 1, 1, 0, yaw, 0);
     } else if (roll < 0.68) {
-      add('tarp', x, y - 0.05, z, rng.range(0.8, 1.4), rng.range(0.45, 0.8), rng.range(0.7, 1.2), 0, yaw, 0);
+      add(rng.chance(0.55) ? 'tarpY' : 'tarp', x, y - 0.05, z, rng.range(0.8, 1.4), rng.range(0.45, 0.8), rng.range(0.7, 1.2), 0, yaw, 0);
     } else if (roll < 0.8) {
       const s = rng.range(0.25, 0.6);
       add('rock', x, y - s * 0.25, z, s, s, s, rng.range(-0.3, 0.3), yaw, rng.range(-0.3, 0.3));

@@ -2,7 +2,7 @@
  * Time-of-day and weather presets. The AtmosphereSystem blends between these;
  * a full dynamic day/night cycle only needs to interpolate preset keyframes.
  */
-export type TimeOfDayId = 'dawn' | 'overcast' | 'dusk' | 'night';
+export type TimeOfDayId = 'day' | 'dawn' | 'overcast' | 'dusk' | 'night';
 export type WeatherId = 'clear' | 'snow' | 'blizzard';
 
 export interface TimeOfDayPreset {
@@ -31,9 +31,44 @@ export interface TimeOfDayPreset {
   industrialLight: number;
   /** Snowflake brightness (relative); low light dims distant flakes. */
   snowBrightness: number;
+  /** Aurora borealis strength in the sky (0 = none). */
+  aurora: number;
+  /** Ground mist density (0..1). */
+  mist: number;
+  /** Colour grade: highlight tint and shadow tint (display-space multipliers). */
+  gradeHighlight: number;
+  gradeShadow: number;
 }
 
 export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
+  // Bright, cold, hazy Arctic daylight: pale blue sky, cyan-blue aerial
+  // perspective, dark exposed rock against snow.
+  day: {
+    label: 'Arctic Day',
+    sunElevation: 24,
+    sunAzimuth: 150,
+    sunColor: 0xfff2e4,
+    sunIntensity: 2.4,
+    skyZenith: 0x4f86bd,
+    skyHorizon: 0xb8d4e8,
+    skyGround: 0xa8bdd0,
+    sunGlow: 0xfff6e8,
+    hemiSky: 0xbcd6f0,
+    hemiGround: 0x6c7f94,
+    hemiIntensity: 1.15,
+    envIntensity: 0.9,
+    fogColor: 0x95b8d6,
+    fogDensity: 0.0017,
+    exposure: 0.62,
+    artificialLights: false,
+    visibility: 1,
+    industrialLight: 0,
+    snowBrightness: 1,
+    mist: 0.22,
+    aurora: 0,
+    gradeHighlight: 0xf4f8ff,
+    gradeShadow: 0xc8dcff,
+  },
   dawn: {
     label: 'Polar Dawn',
     sunElevation: 9,
@@ -55,6 +90,10 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     visibility: 0.85,
     industrialLight: 0.6,
     snowBrightness: 0.95,
+    mist: 0.6,
+    aurora: 0,
+    gradeHighlight: 0xfff4ec,
+    gradeShadow: 0xd8dcf4,
   },
   overcast: {
     label: 'Overcast Day',
@@ -77,6 +116,10 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     visibility: 1,
     industrialLight: 0,
     snowBrightness: 0.9,
+    mist: 0.35,
+    aurora: 0,
+    gradeHighlight: 0xf2f6fa,
+    gradeShadow: 0xd0dcec,
   },
   dusk: {
     label: 'Arctic Dusk',
@@ -99,6 +142,10 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     visibility: 0.75,
     industrialLight: 0.85,
     snowBrightness: 0.85,
+    mist: 0.45,
+    aurora: 0.25,
+    gradeHighlight: 0xfff0e8,
+    gradeShadow: 0xc8d4f4,
   },
   night: {
     label: 'Polar Night',
@@ -121,6 +168,10 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDayId, TimeOfDayPreset> = {
     visibility: 0.5,
     industrialLight: 1,
     snowBrightness: 0.6,
+    mist: 0.6,
+    aurora: 1,
+    gradeHighlight: 0xe8f0ff,
+    gradeShadow: 0xb8ccff,
   },
 };
 

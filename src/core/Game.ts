@@ -10,7 +10,7 @@ import { PerformanceMonitor } from './PerformanceMonitor';
 import { GameLoop } from './GameLoop';
 import { QUALITY_PRESETS, type QualityLevel } from '../config/quality';
 import { CAMERA_CONFIG } from '../config/gameConfig';
-import { HELIPORT_SPAWN } from '../config/world/heliportLayout';
+import { HELIPORT_SPAWN, HELIPORT_STRUCTURES } from '../config/world/heliportLayout';
 import { getZone } from '../config/world/zones';
 import { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { World } from '../world/World';
@@ -30,6 +30,8 @@ import { AudioManager } from '../audio/AudioManager';
 import { UIManager } from '../ui/UIManager';
 import { installDebugApi } from './DebugApi';
 import { FootprintSystem } from '../environment/Footprints';
+import { GroundMist } from '../environment/GroundMist';
+import { SteamSystem, type SteamEmitter } from '../environment/Steam';
 
 export interface GameOptions {
   quality?: QualityLevel;
@@ -83,6 +85,8 @@ export class Game {
   audio: AudioManager;
   ui!: UIManager;
   footprints!: FootprintSystem;
+  mist!: GroundMist;
+  steam!: SteamSystem;
   private loop: GameLoop | null = null;
   private stateValue: GameState = 'boot';
   private time = 0;
@@ -173,6 +177,8 @@ export class Game {
       // Keep the insertion point and its view line toward the compound clear of trees.
       [
         { x: spawnX, z: spawnZ, r: 10 },
+        // Cabins on the ridge keep a clearing around them.
+        ...HELIPORT_STRUCTURES.filter((st) => st.type === 'cabin').map((st) => ({ x: zone.x + st.x, z: zone.z + st.z, r: 11 })),
         { x: spawnX - Math.sin(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, z: spawnZ - Math.cos(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, r: 9 },
       ],
     );
@@ -191,6 +197,17 @@ export class Game {
     );
     this.footprints = new FootprintSystem(this.world.sampler);
     this.scene.add(this.footprints.mesh);
+    this.mist = new GroundMist(this.world.sampler);
+    this.scene.add(this.mist.mesh);
+    const emitters: SteamEmitter[] = [];
+    for (const s of this.world.structures.values()) {
+      for (const [name, anchor] of Object.entries(s.anchors)) {
+        if (name.startsWith('steam')) emitters.push({ position: anchor.getWorldPosition(new THREE.Vector3()), kind: 'steam' });
+        if (name.startsWith('smoke')) emitters.push({ position: anchor.getWorldPosition(new THREE.Vector3()), kind: 'smoke' });
+      }
+    }
+    this.steam = new SteamSystem(emitters);
+    this.scene.add(this.steam.mesh);
     let footSide: 1 | -1 = 1;
     this.player.onFootstep = (surface, intensity) => {
       this.audio.footstep(surface, intensity);
@@ -253,10 +270,19 @@ export class Game {
     }
     this.atmosphere.apply(s.timeOfDay, s.weather);
     this.pipeline.setExposure(this.atmosphere.timeOfDay.exposure);
+    // Colour grade: sRGB hex → linear Color, then back to display space for the pass.
+    const toDisplay = (hex: number) => new THREE.Color(hex).convertLinearToSRGB();
+    this.pipeline.setGrade(toDisplay(this.atmosphere.timeOfDay.gradeHighlight), toDisplay(this.atmosphere.timeOfDay.gradeShadow));
     const lightsOn = this.atmosphere.artificialLights;
     this.materials.setArtificialLights(lightsOn);
     for (const sl of this.ai.searchlights) sl.setEnabled(lightsOn);
     this.sector.setIndustrialLightLevel(lightsOn ? this.atmosphere.timeOfDay.industrialLight : 0);
+    this.sector.setTorches(lightsOn && this.atmosphere.timeOfDay.sunIntensity < 2.3);
+    const t = this.atmosphere.timeOfDay;
+    const w = this.atmosphere.weather;
+    const mistColor = new THREE.Color(t.fogColor).lerp(new THREE.Color(0xffffff), t.sunIntensity < 0.8 ? 0.12 : 0.35);
+    this.steam?.setLight(new THREE.Color(t.hemiSky).lerp(new THREE.Color(0xffffff), 0.5).multiplyScalar(Math.min(1, 0.35 + t.sunIntensity * 0.3)));
+    this.mist.configure(t.mist * (w.fogMultiplier > 2 ? 0.5 : 1), mistColor, this.atmosphere.fog.color, this.atmosphere.fog.density);
     this.world.vegetation.setWind(this.atmosphere.weather.windStrength);
     this.audio.setWind(this.atmosphere.weather.windStrength);
     this.ai.visibilityFactor = this.atmosphere.visibilityFactor;
@@ -495,6 +521,8 @@ export class Game {
       this.world.update(dt, this.time, this.camera.position, this.player.position);
       this.atmosphere.update(this.time, this.camera, focus);
       this.footprints.update(this.time);
+      this.mist.update(dt, this.camera.position, this.atmosphere.windVector);
+      this.steam.update(this.time, this.atmosphere.windVector);
     }
     this.audio.update(dt);
 

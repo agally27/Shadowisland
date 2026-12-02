@@ -17,6 +17,7 @@ export class SkyDome {
     uTime: { value: 0 },
     uCloudCover: { value: 0.6 },
     uCloudColor: { value: new THREE.Color(0.6, 0.62, 0.68) },
+    uAurora: { value: 0 },
   };
 
   constructor() {
@@ -43,6 +44,7 @@ export class SkyDome {
         uniform float uTime;
         uniform float uCloudCover;
         uniform vec3 uCloudColor;
+        uniform float uAurora;
         varying vec3 vDir;
         float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -73,6 +75,20 @@ export class SkyDome {
             vec3 cloud = mix(uCloudColor, uCloudColor + uSunGlow * 0.35, lit) * (0.85 + 0.15 * n);
             float fadeHorizon = smoothstep(0.0, 0.18, h);
             col = mix(col, cloud, cover * fadeHorizon * 0.9);
+          }
+          // Aurora borealis: folded curtains drifting across the northern sky.
+          if (uAurora > 0.0 && h > 0.04) {
+            float az = atan(d.x, -d.z);
+            float fold = fbm(vec2(az * 2.2 + uTime * 0.02, uTime * 0.01)) * 2.0;
+            float curtain = sin(az * 5.0 + fold * 3.0 + uTime * 0.05);
+            float band = smoothstep(0.55, 1.0, curtain * 0.5 + 0.5);
+            float rays = 0.6 + 0.4 * vnoise(vec2(az * 60.0, uTime * 0.3));
+            float height = smoothstep(0.04, 0.16, h) * (1.0 - smoothstep(0.25, 0.55, h - fold * 0.05));
+            float north = smoothstep(-0.3, 0.6, -d.z);
+            vec3 green = vec3(0.15, 0.95, 0.45);
+            vec3 violet = vec3(0.55, 0.2, 0.7);
+            vec3 aur = mix(green, violet, smoothstep(0.18, 0.38, h));
+            col += aur * band * rays * height * north * uAurora * 0.55;
           }
           if (uStars > 0.0 && h > 0.05) {
             vec3 cell = floor(d * 380.0);

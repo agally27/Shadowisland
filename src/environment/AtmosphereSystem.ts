@@ -108,7 +108,8 @@ export class AtmosphereSystem {
     u.uGround.value.set(t.skyGround);
     u.uSunGlow.value.set(t.sunGlow).multiplyScalar(w.fogMultiplier > 1.5 ? 0.3 : 1);
     u.uSunDir.value.copy(this.sunDirection);
-    u.uStars.value = t.sunIntensity < 0.6 && w.fogMultiplier < 1.5 ? 1 : 0;
+    u.uStars.value = t.sunIntensity < 0.7 && w.fogMultiplier < 1.5 ? 1 : 0;
+    u.uAurora.value = w.fogMultiplier < 1.5 ? t.aurora : 0;
     u.uCloudCover.value = Math.min(0.95, 0.35 + w.snowIntensity * 0.3 + (w.fogMultiplier - 1) * 0.2);
     u.uCloudColor.value.set(t.fogColor).lerp(new THREE.Color(t.skyZenith), 0.25).multiplyScalar(t.sunIntensity < 0.6 ? 0.55 : 1.05);
     SNOW_COVER_UNIFORMS.uSnowAmount.value = 0.45 + Math.min(1, w.snowIntensity) * 0.35;

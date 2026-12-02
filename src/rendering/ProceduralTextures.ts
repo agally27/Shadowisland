@@ -226,8 +226,35 @@ export function createTextureSet(size: number, anisotropy: number): TextureSet {
         }
       }
     });
-  // Operative: winter over-whites broken with grey and olive (reads against snow and dark).
-  const camoOperative = camo(71, ['#d2d6d8', '#8d949a', '#5d6458', '#eef0f1']);
+  // Operative: brush-stroke winter pattern — white base, grey and slate
+  // strokes, fine dark specks (modern arctic multi-terrain style).
+  const camoOperative = canvasTexture(half, (ctx, n) => {
+    const rng = new SeededRandom(171);
+    ctx.fillStyle = '#e6e9ea';
+    ctx.fillRect(0, 0, n, n);
+    const stroke = (color: string, count: number, w: number, len: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const x = rng.range(0, n);
+        const y = rng.range(0, n);
+        const a = rng.range(-0.6, 0.6) - 0.5;
+        const l = len * rng.range(0.6, 1.4);
+        ctx.lineWidth = w * rng.range(0.6, 1.3);
+        for (const [ox, oy] of [[0, 0], [n, 0], [-n, 0], [0, n], [0, -n]] as const) {
+          ctx.beginPath();
+          ctx.moveTo(x + ox, y + oy);
+          ctx.quadraticCurveTo(x + ox + Math.cos(a) * l * 0.5 + rng.range(-4, 4), y + oy + Math.sin(a) * l * 0.5 + rng.range(-4, 4), x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l);
+          ctx.stroke();
+        }
+      }
+    };
+    stroke('#c3c8cc', 70, n * 0.035, n * 0.22);
+    stroke('#9ea6ad', 45, n * 0.022, n * 0.16);
+    stroke('#6f7880', 28, n * 0.012, n * 0.1);
+    ctx.fillStyle = '#4d555c';
+    for (let i = 0; i < 260; i++) ctx.fillRect(rng.range(0, n), rng.range(0, n), rng.range(1, 3), rng.range(1, 3));
+  });
   // Garrison: grey-blue winter pattern, distinct from the operative.
   const camoGuard = camo(72, ['#9aa3ad', '#7c8691', '#c2c9d0', '#5f6a75']);
   const fabricNormal = normalMapFromHeight(tileableNoise(half, 32, 2, 73), half, 0.8);

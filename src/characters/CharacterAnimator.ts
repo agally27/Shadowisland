@@ -31,4 +31,8 @@ export interface CharacterVisual {
   animator: CharacterAnimator;
   /** Object to attach a look-at / head target to. */
   head: THREE.Object3D;
+  /** Upper-torso attachment point (weapon lights, equipment). */
+  chest?: THREE.Object3D;
+  /** Rifle muzzle attachment (torch beam), if armed. */
+  muzzle?: THREE.Object3D;
 }

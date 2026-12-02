@@ -65,6 +65,15 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - ✅ Stealth foundation: vision occluders (foliage, snow), cover, crouch, Visible/Hidden/Unseen read-out and detection meter
 - 🟡 Light and shadow-based visibility is still a simple range factor (planned through `concealmentProvider`)
 
+## Visual-direction pass (reference images) ✅ / 🟡
+- ✅ Arctic Day default preset, cool split-tone grade, aerial blue haze
+- ✅ Exposed rock with ledge snow, crag outcrops; aurora; ground mist
+- ✅ Floodlight and lamp light shafts; guard torch beams after dark
+- ✅ Operative: brush winter camo, quad NVG, rifle held at low ready
+- ✅ Industrial interiors (pipes, cable trays, fluorescent fittings, stencils, epoxy floor), steam and smoke
+- ✅ APCs, log cabins, yellow tarp accents
+- 🟡 Still procedural art: true parity with the reference images needs authored, scanned or PBR assets (see v0.4 art pass)
+
 ## Next: v0.4 Vertical-slice quality
 
 1. **Real-hardware performance pass.** Profile on mid-range and high-end GPUs. Tune shadow distance and cascades, vegetation density per quality, and LOD distances. Add per-instance tree LOD (impostors or billboards beyond about 300 m) and move vegetation cell building to a Web Worker.

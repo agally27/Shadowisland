@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PrefabKit, num, type PrefabBuilder } from '../PrefabKit';
+import { lightConeGeometry } from '../../../rendering/geometry';
 
 /** Steel watchtower with an enclosed cabin and a searchlight mount anchor. */
 export const buildWatchtower: PrefabBuilder = (ctx) => {
@@ -161,6 +162,9 @@ export const buildLampPost: PrefabBuilder = (ctx) => {
   pool.position.set(1.45, ctx.groundY(1.45, 0) + 0.06, 0);
   pool.renderOrder = 2;
   k.root.add(pool);
+  const cone = new THREE.Mesh(lightConeGeometry(6.8, 3.4, 0.22), m.lightCone());
+  cone.position.set(1.45, 6.8, 0);
+  k.root.add(cone);
   k.anchor('lamp', 1.45, 6.75, 0);
   return k.result();
 };
@@ -231,6 +235,7 @@ export const buildGenerator: PrefabBuilder = (ctx) => {
   k.box(4, 1.9, 2, 0, 0.2, 0, m.get('metalPainted'), { collide: true });
   k.box(3.6, 0.9, 0.05, 0, 0.6, 1.03, m.get('metalDark'), { cast: false });
   k.cylinder(0.12, 1.4, 1.5, 2.1, -0.5, m.get('steel'), { segments: 8 });
+  k.anchor('steam', 1.5, 3.55, -0.5);
   k.snow(4, 2, 0, 2.1, 0, 0.12);
   k.mesh(new THREE.SphereGeometry(0.08, 6, 4), m.get('redBeacon'), -1.7, 1.8, 1.03, { cast: false });
   return k.result();

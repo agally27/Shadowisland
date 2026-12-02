@@ -14,6 +14,7 @@ import { Guard } from '../ai/Guard';
 import { Searchlight } from '../ai/Searchlight';
 import { SecurityCamera } from '../ai/SecurityCamera';
 import { DoorController } from './DoorController';
+import { lightConeGeometry } from '../rendering/geometry';
 
 export interface SectorDeps {
   scene: THREE.Scene;
@@ -82,15 +83,34 @@ export class HeliportSector {
   intel: IntelPickup | null = null;
   /** Real spotlights on floodlight masts / light towers (count set by quality). */
   readonly industrialLights: THREE.SpotLight[] = [];
+  /** Rifle-mounted torch beams on guards (visible after dark). */
+  readonly torches: THREE.Object3D[] = [];
 
   constructor(deps: SectorDeps) {
     const { scene, physics, materials, world, ai, quality } = deps;
     const zone = world.playableZone;
     const origin = new THREE.Vector2(zone.x, zone.z);
 
+    const torchMat = materials.lightCone().clone();
+    (torchMat.uniforms['uColor']!.value as THREE.Color).set(0xdfeaff);
+    torchMat.uniforms['uIntensity']!.value = 0.32;
+    const torchGeo = lightConeGeometry(16, 2.6, 0.03, 14);
     for (const placement of HELIPORT_GUARDS) {
       const visual = createSoldier(materials, 'guard');
       scene.add(visual.root);
+      if (visual.muzzle) {
+        // Torch beam along the rifle (-Z); the cone geometry points down -Y.
+        const torch = new THREE.Group();
+        const beam = new THREE.Mesh(torchGeo, torchMat);
+        beam.rotation.x = Math.PI / 2;
+        beam.renderOrder = 6;
+        beam.frustumCulled = false;
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.018, 8), materials.get('floodLens'));
+        lens.rotation.y = Math.PI;
+        torch.add(beam, lens);
+        visual.muzzle.add(torch);
+        this.torches.push(torch);
+      }
       ai.guards.push(new Guard(placement, origin, visual, physics, ai.sharedController, world.groundHeight));
     }
 
@@ -150,6 +170,11 @@ export class HeliportSector {
       const light = new THREE.PointLight(0xffd8a8, 6, 14, 2);
       lightAnchor.add(light);
     }
+  }
+
+  /** Guards switch rifle torches on after dark. */
+  setTorches(on: boolean): void {
+    for (const t of this.torches) t.visible = on;
   }
 
   /** Apply the current time-of-day's industrial light level (0 = off). */

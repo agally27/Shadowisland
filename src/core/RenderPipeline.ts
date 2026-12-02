@@ -17,6 +17,8 @@ const CinematicGradeShader = {
     uTime: { value: 0 },
     uVignette: { value: 0.32 },
     uGrain: { value: 0.035 },
+    uHighlight: { value: new THREE.Color(1, 1, 1) },
+    uShadow: { value: new THREE.Color(0.93, 0.98, 1.06) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -27,13 +29,15 @@ const CinematicGradeShader = {
     uniform float uTime;
     uniform float uVignette;
     uniform float uGrain;
+    uniform vec3 uHighlight;
+    uniform vec3 uShadow;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
-      // Gentle cold split-tone: cooler shadows, neutral highlights.
+      // Split-tone grade from the time-of-day preset (cold shadows).
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-      c.rgb = mix(c.rgb, c.rgb * vec3(0.93, 0.98, 1.06), (1.0 - l) * 0.35);
+      c.rgb *= mix(uShadow, uHighlight, smoothstep(0.05, 0.75, l));
       vec2 d = vUv - 0.5;
       c.rgb *= 1.0 - uVignette * smoothstep(0.25, 0.85, length(d * vec2(1.15, 1.0)) * 1.25);
       c.rgb += (hash(vUv * 1000.0 + uTime) - 0.5) * uGrain;
@@ -117,6 +121,21 @@ export class RenderPipeline {
     this.renderer.toneMappingExposure = exposure;
   }
 
+  private grade = { hi: new THREE.Color(1, 1, 1), sh: new THREE.Color(0.93, 0.98, 1.06) };
+
+  /** Display-space split-tone grade (post-processing tiers only). */
+  setGrade(highlight: THREE.Color, shadow: THREE.Color): void {
+    this.grade.hi.copy(highlight);
+    this.grade.sh.copy(shadow);
+    this.applyGrade();
+  }
+
+  private applyGrade(): void {
+    if (!this.gradePass) return;
+    (this.gradePass.uniforms['uHighlight']!.value as THREE.Color).copy(this.grade.hi);
+    (this.gradePass.uniforms['uShadow']!.value as THREE.Color).copy(this.grade.sh);
+  }
+
   private buildComposer(): void {
     this.composer?.dispose();
     this.composer = null;
@@ -145,6 +164,7 @@ export class RenderPipeline {
     this.gradePass = new ShaderPass(CinematicGradeShader);
     composer.addPass(this.gradePass);
     this.composer = composer;
+    this.applyGrade();
   }
 
   render(time: number): void {

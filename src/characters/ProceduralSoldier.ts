@@ -36,6 +36,7 @@ interface StyleMaterials {
   boots: THREE.Material;
   lens: THREE.Material;
   weapon: THREE.Material;
+  furniture: THREE.Material;
 }
 
 const styleCache = new WeakMap<MaterialLibrary, Partial<Record<SoldierStyle, StyleMaterials>>>();
@@ -54,9 +55,9 @@ function materialsFor(lib: MaterialLibrary, style: SoldierStyle): StyleMaterials
       new THREE.MeshStandardMaterial({ map, color, normalMap: t.fabricNormal, normalScale: new THREE.Vector2(0.7, 0.7), roughness: rough });
     mats = {
       parka: fabric(op ? t.camoOperative : t.camoGuard, 0xffffff),
-      trousers: fabric(op ? t.camoOperative : t.camoGuard, op ? 0x7f857c : 0x8a9097),
-      gear: fabric(null, op ? 0x3b4034 : 0x7d7459, 0.85),
-      webbing: fabric(null, op ? 0x2a2d27 : 0x5e5844, 0.8),
+      trousers: fabric(op ? t.camoOperative : t.camoGuard, op ? 0xdfe3e5 : 0x8a9097),
+      gear: fabric(op ? t.camoOperative : null, op ? 0xc9ced1 : 0x7d7459, 0.85),
+      webbing: fabric(null, op ? 0x8f969b : 0x5e5844, 0.8),
       helmet: new THREE.MeshStandardMaterial({ color: op ? 0xc4c8c9 : 0xc9ced2, normalMap: t.fabricNormal, roughness: 0.8 }),
       face: fabric(null, op ? 0x2b2e31 : 0x3a3d40, 0.95),
       gloves: new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.75 }),
@@ -65,6 +66,8 @@ function materialsFor(lib: MaterialLibrary, style: SoldierStyle): StyleMaterials
         color: 0x0c0c0c, emissive: op ? 0x3cff8a : 0xffa040, emissiveIntensity: op ? 1.4 : 0.5, roughness: 0.15, metalness: 0.3,
       }),
       weapon: new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.45, metalness: 0.6 }),
+      // Operative's rifle furniture is painted for snow.
+      furniture: new THREE.MeshStandardMaterial({ color: op ? 0xcfd3d4 : 0x24272a, roughness: 0.6, metalness: 0.15 }),
     };
     entry[style] = mats;
   }
@@ -214,14 +217,10 @@ export function createSoldier(lib: MaterialLibrary, style: SoldierStyle): Charac
     part(new THREE.CylinderGeometry(0.065, 0.065, 0.36, 12), M.face, chest, 0, 0.42, 0.21, 0, 0, Math.PI / 2); // mat roll
     for (const s of [-1, 1]) part(rbox(0.045, 0.34, 0.03, 0.01), M.webbing, chest, s * 0.1, 0.12, -0.155); // straps
     part(new THREE.CylinderGeometry(0.008, 0.008, 0.45, 4), M.weapon, chest, 0.12, 0.55, 0.26); // antenna
-    // Slung carbine across the back.
-    const carbine = new THREE.Group();
-    part(rbox(0.05, 0.07, 0.5, 0.01), M.weapon, carbine, 0, 0, 0);
-    part(rbox(0.04, 0.12, 0.05, 0.008), M.weapon, carbine, 0, -0.07, -0.02);
-    part(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 6), M.weapon, carbine, 0, 0.01, -0.35, Math.PI / 2);
-    carbine.position.set(-0.05, 0.12, 0.33);
-    carbine.rotation.set(0.1, 0, 1.05);
-    chest.add(carbine);
+    // Extra kit: grenade pouches, admin panel, side utility pouch.
+    for (const x of [-0.15, -0.105]) part(new THREE.CylinderGeometry(0.025, 0.025, 0.07, 8), M.webbing, chest, x, 0.19, -0.17);
+    part(rbox(0.13, 0.09, 0.03, 0.01), M.webbing, chest, 0.02, 0.19, -0.17);
+    part(rbox(0.07, 0.12, 0.08, 0.015), M.gear, chest, -0.2, 0.02, -0.05);
   } else {
     part(rbox(0.24, 0.28, 0.13, 0.03), M.gear, chest, 0, 0.12, 0.19);
     part(new THREE.CylinderGeometry(0.007, 0.007, 0.5, 4), M.weapon, chest, 0.08, 0.5, 0.21);
@@ -239,7 +238,13 @@ export function createSoldier(lib: MaterialLibrary, style: SoldierStyle): Charac
   const goggles = part(rbox(0.16, 0.045, 0.04, 0.015), M.lens, head, 0, 0.1, -0.098);
   goggles.rotation.x = -0.15;
   if (op) {
-    part(rbox(0.06, 0.04, 0.05, 0.01), M.weapon, head, 0, 0.19, -0.11, -0.4); // NVG mount
+    // Quad-tube night-vision on a flip-up mount, battery pack at the back.
+    part(rbox(0.05, 0.05, 0.04, 0.01), M.weapon, head, 0, 0.2, -0.115, -0.35);
+    for (const [x, y] of [[-0.045, 0.2], [-0.016, 0.205], [0.016, 0.205], [0.045, 0.2]] as const) {
+      part(new THREE.CylinderGeometry(0.014, 0.016, 0.06, 8), M.weapon, head, x, y, -0.15, Math.PI / 2 - 0.3);
+      part(new THREE.CircleGeometry(0.012, 8), M.lens, head, x, y - 0.012, -0.181, -0.3 + Math.PI);
+    }
+    part(rbox(0.07, 0.04, 0.05, 0.01), M.weapon, head, 0, 0.17, 0.12); // counterweight
   }
 
   // Arms: clavicle offset shoulder, puffy sleeve, forearm, glove with thumb.
@@ -275,18 +280,23 @@ export function createSoldier(lib: MaterialLibrary, style: SoldierStyle): Charac
   const LL = leg(-1);
   const RL = leg(1);
 
-  // Guard rifle, held at low-ready on the chest.
-  if (!op) {
-    const rifle = new THREE.Group();
-    part(rbox(0.055, 0.09, 0.6, 0.012), M.weapon, rifle, 0, 0, 0);
-    part(rbox(0.04, 0.16, 0.05, 0.01), M.weapon, rifle, 0, -0.1, -0.04);
-    part(rbox(0.045, 0.12, 0.15, 0.015), M.weapon, rifle, 0, -0.03, 0.31);
-    part(new THREE.CylinderGeometry(0.014, 0.014, 0.3, 6), M.weapon, rifle, 0, 0.02, -0.44, Math.PI / 2);
-    part(rbox(0.04, 0.05, 0.14, 0.01), M.weapon, rifle, 0, 0.07, -0.05); // optic
-    rifle.position.set(0.05, 0.02, -0.25);
-    rifle.rotation.set(0.42, 0.28, 0.05);
-    chest.add(rifle);
-  }
+  // Rifle held at low-ready on the chest (operative: snow-painted, suppressed).
+  const rifle = new THREE.Group();
+  part(rbox(0.055, 0.085, 0.42, 0.012), M.weapon, rifle, 0, 0, -0.05); // receiver
+  part(rbox(0.05, 0.075, 0.26, 0.015), M.furniture, rifle, 0, -0.005, -0.3); // handguard
+  part(rbox(0.045, 0.12, 0.16, 0.018), M.furniture, rifle, 0, -0.025, 0.25); // stock
+  part(rbox(0.035, 0.15, 0.055, 0.01), M.weapon, rifle, 0, -0.11, -0.08, 0.15); // magazine
+  part(rbox(0.03, 0.08, 0.035, 0.008), M.furniture, rifle, 0, -0.07, 0.06, -0.3); // grip
+  part(rbox(0.025, 0.07, 0.03, 0.008), M.weapon, rifle, 0, -0.075, -0.36); // foregrip
+  part(rbox(0.04, 0.05, 0.13, 0.01), M.weapon, rifle, 0, 0.07, -0.08); // optic
+  part(new THREE.CylinderGeometry(0.022, 0.022, op ? 0.2 : 0.12, 8), M.weapon, rifle, 0, 0.005, op ? -0.53 : -0.49, Math.PI / 2); // suppressor / barrel
+  part(new THREE.CylinderGeometry(0.016, 0.016, 0.07, 8), M.weapon, rifle, 0.04, -0.01, -0.36, Math.PI / 2); // weapon light
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0.04, -0.01, -0.4);
+  rifle.add(muzzle);
+  rifle.position.set(0.05, 0.02, -0.25);
+  rifle.rotation.set(0.42, 0.28, 0.05);
+  chest.add(rifle);
 
   const rig: Rig = {
     hips, spine, chest, neck, head,
@@ -294,7 +304,7 @@ export function createSoldier(lib: MaterialLibrary, style: SoldierStyle): Charac
     thighL: LL.thigh, thighR: RL.thigh, kneeL: LL.knee, kneeR: RL.knee, footL: LL.foot, footR: RL.foot,
   };
   skinRig(root);
-  return { root, animator: new SoldierAnimator(rig, style), head };
+  return { root, animator: new SoldierAnimator(rig), head, chest, muzzle };
 }
 
 /* ----------------------------------------------------------- animation ---- */
@@ -315,7 +325,7 @@ class SoldierAnimator implements CharacterAnimator {
   private lean = 0;
   private headYaw = 0;
 
-  constructor(private readonly r: Rig, private readonly style: SoldierStyle) {}
+  constructor(private readonly r: Rig) {}
 
   update(dt: number, s: LocomotionState): void {
     const r = this.r;
@@ -364,19 +374,15 @@ class SoldierAnimator implements CharacterAnimator {
     r.chest.scale.set(1 + breathe * 0.008, 1, 1 + breathe * 0.012);
 
     // Arms.
-    if (this.style === 'guard') {
+    {
       const a = this.alert;
       r.shoulderR.rotation.set(0.7 + a * 0.35 + Math.sin(p) * 0.04 * move, 0.1, 0.18);
       r.elbowR.rotation.set(1.15 - a * 0.1, 0, 0);
       r.shoulderL.rotation.set(0.95 + a * 0.3 + Math.sin(p + 1) * 0.04 * move, -0.2, -0.5);
       r.elbowL.rotation.set(0.95, 0, 0);
-    } else {
-      const armAmp = (0.42 + run * 0.5) * move * (1 - this.crouch * 0.5);
-      const elbowBase = 0.25 + run * 1.15 + this.crouch * 0.5;
-      r.shoulderL.rotation.set(-Math.sin(p) * armAmp + this.crouch * 0.45 + this.air * 0.6, 0, -0.1 - run * 0.08 - this.air * 0.3);
-      r.shoulderR.rotation.set(Math.sin(p) * armAmp + this.crouch * 0.45 + this.air * 0.6, 0, 0.1 + run * 0.08 + this.air * 0.3);
-      r.elbowL.rotation.set(elbowBase + Math.max(0, -Math.sin(p)) * 0.4 * move, 0, 0);
-      r.elbowR.rotation.set(elbowBase + Math.max(0, Math.sin(p)) * 0.4 * move, 0, 0);
+      // Running: rifle swings slightly with the stride.
+      r.shoulderR.rotation.x += Math.sin(p) * 0.08 * run + this.crouch * 0.12;
+      r.shoulderL.rotation.x += Math.sin(p + Math.PI) * 0.06 * run + this.crouch * 0.12;
     }
 
     // Head: stabilise against body motion and look toward the requested yaw.

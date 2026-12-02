@@ -243,3 +243,42 @@ export function createRockGeometry(seed: number): THREE.BufferGeometry {
   paint(geo, (_y, ny) => tmp.setRGB(1, 1, 1).lerp(snowCap, Math.min(1, Math.max(0, (ny - 0.55) * 2.2))));
   return geo;
 }
+
+/**
+ * Jagged crag / outcrop: faceted (flat-shaded) and vertically stretched with
+ * stepped strata, snow on upward facets. Breaks up snow fields like exposed
+ * bedrock. Unit size; scaled per instance.
+ */
+export function createCragGeometry(seed: number): THREE.BufferGeometry {
+  const rng = new SeededRandom(seed);
+  const base = new THREE.IcosahedronGeometry(1, 1);
+  const pos = base.attributes['position'] as THREE.BufferAttribute;
+  const offsets = new Map<string, [number, number, number]>();
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+    let o = offsets.get(key);
+    if (!o) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const k = 0.7 + rng.next() * 0.55;
+      // Stepped strata: quantise height a little, stretch upward, lean.
+      const yy = Math.round((y * 1.7) * 3) / 3 + (rng.next() - 0.5) * 0.15;
+      o = [x * k + y * 0.15, Math.max(yy, -0.6) * k, z * k * 0.85];
+      offsets.set(key, o);
+    }
+    pos.setXYZ(i, o[0], o[1], o[2]);
+  }
+  base.computeVertexNormals(); // non-indexed → faceted
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uvs[i * 2] = (pos.getX(i) + pos.getZ(i)) * 0.8;
+    uvs[i * 2 + 1] = pos.getY(i) * 0.8;
+  }
+  base.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  const tmp = new THREE.Color();
+  const snowCap = new THREE.Color(3.0, 3.15, 3.4);
+  const dark = new THREE.Color(0.75, 0.8, 0.9);
+  paint(base, (_y, ny) => tmp.copy(dark).lerp(snowCap, Math.min(1, Math.max(0, (ny - 0.62) * 3))));
+  return base;
+}

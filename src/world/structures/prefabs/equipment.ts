@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PrefabKit, num, type PrefabBuilder } from '../PrefabKit';
+import { lightConeGeometry } from '../../../rendering/geometry';
 
 /** Curved sandbag fighting position (opening toward local +Z). */
 export const buildSandbags: PrefabBuilder = (ctx, p) => {
@@ -77,6 +78,10 @@ export const buildLightTrailer: PrefabBuilder = (ctx) => {
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0, ctx.groundY(0, -8) + 0.07, -8);
   k.root.add(pool);
+  const cone = new THREE.Mesh(lightConeGeometry(11, 6, 0.9), m.lightCone());
+  cone.position.set(0, 8.95, -0.8);
+  cone.rotation.x = -0.65;
+  k.root.add(cone);
   k.anchor('lamp', 0, 8.9, -0.8);
   return k.result();
 };
@@ -122,5 +127,79 @@ export const buildAmmoCrates: PrefabBuilder = (ctx) => {
     k.rbox(0.7, 0.42, 0.45, x, y, z, olive, { radius: 0.03, collide: y === 0, ry });
     k.box(0.72, 0.05, 0.06, x, y + 0.2, z, m.get('metalDark'), { cast: false, ry }); // strap
   }
+  return k.result();
+};
+
+/** Timber log cabin with a steep, heavily snow-laden roof (door toward +Z). */
+export const buildCabin: PrefabBuilder = (ctx, p) => {
+  const k = new PrefabKit(ctx);
+  const m = k.m;
+  const W = num(p, 'width', 6.4);
+  const D = num(p, 'depth', 5);
+  const wallH = 2.7;
+  const low = Math.min(ctx.groundY(-W / 2, -D / 2), ctx.groundY(W / 2, -D / 2), ctx.groundY(-W / 2, D / 2), ctx.groundY(W / 2, D / 2), 0);
+  // Stone footing following the slope.
+  k.box(W + 0.4, 0.45 - low, D + 0.4, 0, low - 0.1, 0, m.get('concreteDark'), { collide: true, tile: 1.5 });
+  const base = 0.35;
+  // Log courses with protruding notched ends.
+  const logR = 0.14;
+  const courses = Math.round(wallH / (logR * 1.9));
+  for (let c = 0; c < courses; c++) {
+    const y = base + logR + c * logR * 1.9;
+    for (const s of [-1, 1]) {
+      const lx = new THREE.CylinderGeometry(logR, logR, W + 0.6, 8);
+      lx.rotateZ(Math.PI / 2);
+      k.mesh(lx, m.get('logWood'), 0, y + (c % 2) * 0.02, s * (D / 2), {});
+      const lz = new THREE.CylinderGeometry(logR, logR, D + 0.6, 8);
+      lz.rotateX(Math.PI / 2);
+      k.mesh(lz, m.get('logWood'), s * (W / 2), y + logR * 0.95, 0, {});
+    }
+  }
+  k.collider('box', W / 2 + 0.1, wallH / 2, D / 2 + 0.1, 0, base + wallH / 2, 0);
+  // Door, lit window, shutters.
+  k.box(0.95, 1.9, 0.08, -W * 0.18, base, D / 2 + 0.16, m.get('wood'));
+  k.box(0.9, 0.7, 0.06, W * 0.2, base + 1.1, D / 2 + 0.16, m.get('windowLit'), { cast: false });
+  for (const s of [-1, 1]) k.box(0.42, 0.78, 0.05, W * 0.2 + s * 0.68, base + 1.06, D / 2 + 0.2, m.get('wood'), { cast: false });
+  k.box(0.7, 0.6, 0.06, -W / 2 - 0.16, base + 1.2, 0, m.get('windowLit'), { cast: false, ry: Math.PI / 2 });
+  // Steep gable roof: planks plus a thick, overhanging snow load.
+  const pitch = 0.72;
+  const run = W / 2 + 0.55;
+  const slope = run / Math.cos(pitch);
+  const ridgeY = base + wallH + Math.tan(pitch) * (W / 2);
+  for (const s of [-1, 1]) {
+    const roof = k.box(slope, 0.12, D + 1.1, 0, 0, 0, m.get('logWood'));
+    roof.position.set(s * (run / 2 - 0.05), ridgeY - Math.tan(pitch) * (run / 2) + 0.06, 0);
+    roof.rotation.z = -s * pitch;
+    const snow = k.box(slope + 0.05, 0.34, D + 1.15, 0, 0, 0, m.get('snow'), { cast: true });
+    snow.position.set(s * (run / 2 - 0.05) - s * Math.sin(pitch) * 0.2, ridgeY - Math.tan(pitch) * (run / 2) + 0.06 + Math.cos(pitch) * 0.22, 0);
+    snow.rotation.z = -s * pitch;
+  }
+  const gable = new THREE.Shape();
+  gable.moveTo(-W / 2, 0);
+  gable.lineTo(W / 2, 0);
+  gable.lineTo(0, ridgeY - base - wallH);
+  gable.lineTo(-W / 2, 0);
+  for (const s of [-1, 1]) k.mesh(new THREE.ShapeGeometry(gable), m.get('wood'), 0, base + wallH, s * (D / 2 + 0.12), { ry: s > 0 ? 0 : Math.PI });
+  k.collider('box', W / 2, (ridgeY - base - wallH) / 2, D / 2, 0, base + wallH + (ridgeY - base - wallH) / 2, 0);
+  // Stone chimney with smoke.
+  k.box(0.7, ridgeY - base + 0.6, 0.7, W * 0.28, base, -D * 0.25, m.get('concreteDark'), { collide: true, tile: 1 });
+  k.anchor('smoke', W * 0.28, ridgeY + 1.0, -D * 0.25);
+  // Porch deck with posts and a lantern.
+  k.box(W * 0.8, 0.12, 1.4, 0, base - 0.05, D / 2 + 0.85, m.get('wood'));
+  for (const s of [-1, 1]) k.box(0.14, wallH, 0.14, s * W * 0.38, base, D / 2 + 1.45, m.get('logWood'), { collide: true });
+  k.box(0.18, 0.22, 0.18, -W * 0.18 + 0.75, base + 2.05, D / 2 + 0.3, m.get('lampBulb'), { cast: false });
+  // Woodpile under a yellow tarp, plus a loose stack of logs.
+  const pileX = -W / 2 - 1.3;
+  for (let r = 0; r < 3; r++) {
+    for (let i = 0; i < 6 - r; i++) {
+      const log = new THREE.CylinderGeometry(0.13, 0.13, 1.6, 7);
+      log.rotateX(Math.PI / 2);
+      k.mesh(log, m.get('logWood'), pileX + (i - (5 - r) / 2) * 0.27, 0.13 + r * 0.24, -D * 0.1, {});
+    }
+  }
+  k.collider('box', 0.85, 0.4, 0.85, pileX, 0.4, -D * 0.1);
+  const tarp = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  k.mesh(tarp, m.get('tarpYellow'), W / 2 + 1.6, -0.05, D * 0.15, {}).scale.set(1.2, 0.75, 1.0);
+  k.collider('box', 1.1, 0.4, 0.9, W / 2 + 1.6, 0.4, D * 0.15);
   return k.result();
 };

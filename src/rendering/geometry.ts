@@ -52,3 +52,13 @@ export function mesh(
   m.receiveShadow = opts.receiveShadow ?? true;
   return m;
 }
+
+/**
+ * Open light cone pointing down -Y from its apex at the origin
+ * (uv.y = 1 at the apex), for additive light-shaft materials.
+ */
+export function lightConeGeometry(length: number, radius: number, apexRadius = 0.15, segments = 18): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(apexRadius, radius, length, segments, 1, true);
+  g.translate(0, -length / 2, 0);
+  return g;
+}

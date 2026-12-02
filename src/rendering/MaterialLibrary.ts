@@ -7,7 +7,7 @@ const SNOWABLE = new Set<string>([
   'concrete', 'concreteDark', 'asphalt', 'corrugatedOlive', 'corrugatedGrey', 'corrugatedWhite',
   'metalDark', 'metalPainted', 'metalYellow', 'steel', 'rubber', 'wood', 'hazard', 'fabricDark',
   'vehicleOlive', 'vehicleGrey', 'vehicleWhite', 'claddingGreen', 'claddingRust', 'claddingSand', 'concretePanel', 'canvas',
-  'sandbag', 'tentCanvas', 'signYellow',
+  'sandbag', 'tentCanvas', 'signYellow', 'pipeRed', 'tarpYellow', 'logWood', 'armour',
 ]);
 
 /** Container / vehicle paint palette (linear-ish sRGB hex). */
@@ -21,7 +21,8 @@ export type MaterialKey =
   | 'wood' | 'helipad' | 'hazard' | 'fabricDark' | 'rock' | 'bark' | 'interiorFloor' | 'interiorWall' | 'paper'
   | 'chainLink' | 'vehicleOlive' | 'vehicleGrey' | 'vehicleWhite'
   | 'claddingGreen' | 'claddingRust' | 'claddingSand' | 'concretePanel' | 'canvas'
-  | 'furniture' | 'furnitureMetal' | 'floodLens' | 'sandbag' | 'tentCanvas' | 'signYellow';
+  | 'furniture' | 'furnitureMetal' | 'floodLens' | 'sandbag' | 'tentCanvas' | 'signYellow'
+  | 'epoxyGreen' | 'pipeRed' | 'fluoro' | 'tarpYellow' | 'logWood' | 'armour';
 
 /**
  * Shared PBR material cache. Sharing materials (rather than creating one per
@@ -32,6 +33,7 @@ export class MaterialLibrary {
   private readonly cache = new Map<string, THREE.Material>();
   private readonly nightEmissive: Array<{ mat: THREE.MeshStandardMaterial; on: number }> = [];
   private lightPoolMaterial: THREE.MeshBasicMaterial | null = null;
+  private lightConeMaterial: THREE.ShaderMaterial | null = null;
 
   constructor(textureSize: number, anisotropy: number) {
     this.textures = createTextureSet(textureSize, anisotropy);
@@ -72,6 +74,88 @@ export class MaterialLibrary {
   setArtificialLights(on: boolean): void {
     for (const { mat, on: intensity } of this.nightEmissive) mat.emissiveIntensity = on ? intensity : 0;
     if (this.lightPoolMaterial) this.lightPoolMaterial.visible = on;
+    if (this.lightConeMaterial) this.lightConeMaterial.visible = on;
+  }
+
+  private readonly stencils = new Map<string, THREE.MeshStandardMaterial>();
+
+  /**
+   * Stencilled wall signage (text + colour bands) as a transparent decal
+   * material, e.g. stencil('OPS - 1', ['#c9a227', '#9c2b20', '#3f7a4e']).
+   */
+  stencil(text: string, bands: readonly string[] = []): THREE.MeshStandardMaterial {
+    const key = `${text}|${bands.join(',')}`;
+    let mat = this.stencils.get(key);
+    if (!mat) {
+      const W = 512;
+      const H = 256;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const g = c.getContext('2d')!;
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = 'rgba(70, 76, 82, 0.92)';
+      g.font = 'bold 120px "Arial Black", Impact, sans-serif';
+      g.textBaseline = 'top';
+      g.fillText(text, 14, 20, W - 28);
+      bands.forEach((col, i) => {
+        g.fillStyle = col;
+        g.fillRect(14, 168 + i * 20, W * 0.78 - i * 30, 13);
+      });
+      // Worn paint: knock random flecks out of the stencil.
+      g.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 900; i++) g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      mat = new THREE.MeshStandardMaterial({
+        map: tex, transparent: true, roughness: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+      });
+      this.stencils.set(key, mat);
+    }
+    return mat;
+  }
+
+  /**
+   * Additive volumetric-looking light cone (floodlights, lamps, torches):
+   * brightest at the source, soft edges by view angle. uv.y = 1 at the lamp.
+   */
+  lightCone(): THREE.ShaderMaterial {
+    if (!this.lightConeMaterial) {
+      this.lightConeMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        fog: false,
+        uniforms: { uColor: { value: new THREE.Color(0xffe4c4) }, uIntensity: { value: 0.16 } },
+        vertexShader: /* glsl */ `
+          varying float vAlong;
+          varying vec3 vN;
+          varying vec3 vV;
+          void main() {
+            vAlong = uv.y;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vN = normalize(normalMatrix * normal);
+            vV = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          uniform float uIntensity;
+          varying float vAlong;
+          varying vec3 vN;
+          varying vec3 vV;
+          void main() {
+            float rim = pow(abs(dot(normalize(vN), normalize(vV))), 1.2);
+            float a = pow(vAlong, 1.8) * rim * uIntensity;
+            gl_FragColor = vec4(uColor * a, a);
+          }
+        `,
+      });
+      this.lightConeMaterial.name = 'lightCone';
+    }
+    return this.lightConeMaterial;
   }
 
   /** Additive warm ground decal faking a lamp's light pool (no real light cost). */
@@ -214,6 +298,18 @@ export class MaterialLibrary {
         return new THREE.MeshStandardMaterial({ color: 0xc9c7b8, normalMap: t.fabricNormal, side: THREE.DoubleSide, roughness: 0.95 });
       case 'signYellow':
         return new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.6, metalness: 0.2 });
+      case 'epoxyGreen':
+        return new THREE.MeshStandardMaterial({ color: 0x3f6a4f, map: t.grime, roughness: 0.42, metalness: 0.05 });
+      case 'pipeRed':
+        return new THREE.MeshStandardMaterial({ color: 0x8c2a1e, map: t.grime, roughness: 0.5, metalness: 0.35 });
+      case 'fluoro':
+        return this.emissive(0xdff2ff, 3.2, 0xffffff);
+      case 'tarpYellow':
+        return new THREE.MeshStandardMaterial({ color: 0xc9a21a, normalMap: t.fabricNormal, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.85 });
+      case 'logWood':
+        return new THREE.MeshStandardMaterial({ color: 0x7a5a3e, map: t.barkAlbedo, roughness: 0.9 });
+      case 'armour':
+        return new THREE.MeshStandardMaterial({ color: 0x4a4f4b, map: t.grime, normalMap: t.panelNormal, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.6, metalness: 0.45 });
       case 'paper':
         return new THREE.MeshStandardMaterial({ color: 0xe9e2c8, roughness: 0.9, emissive: 0x332e20, emissiveIntensity: 0.4 });
     }

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PrefabKit, num, type PrefabBuilder } from '../PrefabKit';
 import type { MaterialLibrary } from '../../../rendering/MaterialLibrary';
-import { dressBuilding } from './details';
+import { dressBuilding, industrialInterior } from './details';
+import { lightConeGeometry } from '../../../rendering/geometry';
 
 /* -------------------------------------------------------------------------- */
 /* Vehicles                                                                   */
@@ -102,6 +103,10 @@ export const buildSecurityGate: PrefabBuilder = (ctx, p) => {
     head.rotation.z = s * 0.6;
     const lens = k.box(0.5, 0.04, 0.3, x - s * 0.36, 4.12, 0, m.get('floodLens'), { cast: false });
     lens.rotation.z = s * 0.6;
+    const cone = new THREE.Mesh(lightConeGeometry(6.5, 3.2, 0.25), m.lightCone());
+    cone.position.set(x - s * 0.4, 4.05, 0);
+    cone.rotation.z = s * 0.5;
+    k.root.add(cone);
     // Hazard stripes.
     for (let i = 0; i < 3; i++) k.box(1.34, 0.18, 1.34, x, 0.3 + i * 0.5, 0, m.get('hazard'), { cast: false });
   }
@@ -153,6 +158,14 @@ export const buildFloodMast: PrefabBuilder = (ctx, p) => {
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0, ctx.groundY(0, 0) + 0.07, 0);
   k.root.add(pool);
+  // Light shafts under both lamp banks (visible in snow and haze).
+  for (const s of [-1, 1]) {
+    const cone = new THREE.Mesh(lightConeGeometry(H + 2, 9, 1.4), m.lightCone());
+    cone.position.set(0, H - 0.45, s * 0.4);
+    cone.rotation.x = s * 0.42;
+    cone.renderOrder = 4;
+    k.root.add(cone);
+  }
   k.anchor('lamp', 0, H - 0.5, 0);
   return k.result();
 };
@@ -208,6 +221,10 @@ export const buildHeadquarters: PrefabBuilder = (ctx, p) => {
   k.box(1.8, 0.45, 0.45, Lw / 2 - 0.4, 0.3, D / 2 - 2.2, m.get('furnitureMetal'), { collide: true, ry: Math.PI / 2 });
   k.box(1.6, 1.0, 0.04, 1.8, 1.5, D / 2 - Ld + 0.07, m.get('paper'), { cast: false });
   k.box(1.1, 2.2, 0.06, 1.8, 0.3, D / 2 - Ld + 0.06, m.get('metalDark'), { cast: false });
+  industrialInterior(k, {
+    x0: -Lw / 2 + 0.06, x1: Lw / 2 - 0.06, z0: D / 2 - Ld + 0.06, z1: D / 2 - 0.1, floorY: 0.3, height: lobbyH, serviceWall: '-z',
+    signs: [{ text: 'HQ - LEVEL 1', bands: ['#c9a227', '#9c2b20', '#3f7a4e'], x: -1.6, y: 2.35, z: D / 2 - Ld + 0.1, ry: 0, w: 2.6 }],
+  });
   k.anchor('lobby', 0, 0.3, D / 2 - Ld / 2);
   // Glazed front with a central doorway (open), mullions and door frame.
   const doorW = 1.8;
@@ -238,6 +255,7 @@ export const buildHeadquarters: PrefabBuilder = (ctx, p) => {
   k.box(3.2, 1.3, 2, -W * 0.25, roofY + 0.2, -1.5, m.get('metalPainted'));
   k.box(2.2, 1.0, 1.6, W * 0.1, roofY + 0.2, 2, m.get('metalPainted'));
   k.cylinder(0.35, 1.6, W * 0.32, roofY, -2.5, m.get('steel'), { segments: 10 });
+  k.anchor('steam', W * 0.32, roofY + 1.7, -2.5);
   k.cylinder(0.06, 8, -W * 0.4, roofY, 3.5, m.get('steel'), { segments: 6 });
   k.mesh(new THREE.SphereGeometry(0.14, 8, 6), m.get('redBeacon'), -W * 0.4, roofY + 8.1, 3.5, { cast: false });
   const dish = new THREE.SphereGeometry(1.1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 3.4);
@@ -302,7 +320,11 @@ export const buildVehicleGarage: PrefabBuilder = (ctx, p) => {
       // Open bay: interior floor, dim back wall and a work lamp.
       k.box(bayW - 0.6, 0.05, D - 0.6, x, 0, 0, m.get('interiorFloor'), { cast: false });
       k.box(bayW - 0.6, Hb - 0.2, 0.05, x, 0, -D / 2 + t + 0.03, m.get('interiorWall'), { cast: false });
-      k.box(1.2, 0.08, 0.3, x, Hb - 0.3, 0, m.get('lampBulb'), { cast: false });
+      industrialInterior(k, {
+        x0: x - bayW / 2 + 0.35, x1: x + bayW / 2 - 0.35, z0: -D / 2 + t + 0.05, z1: D / 2 - 0.6, floorY: 0, height: Hb - 0.2,
+        serviceWall: '-z', steamLeak: true,
+        signs: [{ text: 'BAY 2', bands: ['#c9a227', '#9c2b20'], x, y: 2.6, z: -D / 2 + t + 0.08, ry: 0, w: 2.4 }],
+      });
       k.box(bayW - 0.6, 0.6, 0.4, x, Hf - 1.7, D / 2 - 0.4, m.get('corrugatedGrey')); // rolled-up door
       continue;
     }
@@ -428,3 +450,54 @@ function flip(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
   return g;
 }
+
+/** 8x8 armoured personnel carrier, nose toward local -Z. */
+export const buildApc: PrefabBuilder = (ctx) => {
+  const k = new PrefabKit(ctx);
+  const m = k.m;
+  const armour = m.get('armour');
+  // Side profile extruded across the width: sloped glacis, flat deck, angled rear.
+  const prof = new THREE.Shape();
+  prof.moveTo(-3.8, 0.55);
+  prof.lineTo(-3.85, 1.0);
+  prof.lineTo(-3.0, 1.75);
+  prof.lineTo(-2.3, 2.05);
+  prof.lineTo(3.5, 2.05);
+  prof.lineTo(3.85, 1.6);
+  prof.lineTo(3.75, 0.6);
+  prof.lineTo(-3.8, 0.55);
+  const hull = new THREE.ExtrudeGeometry(prof, { depth: 2.6, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1 });
+  hull.translate(0, 0, -1.3);
+  hull.rotateY(Math.PI / 2); // profile x → local z
+  const uv = hull.attributes['uv'] as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2, uv.getY(i) / 2);
+  k.mesh(hull, armour, 0, 0, 0);
+  // Side skirts/sponsons and stowage bins.
+  for (const s of [-1, 1]) {
+    k.box(0.25, 0.55, 6.8, s * 1.42, 1.15, 0.1, armour);
+    for (const z of [-0.6, 1.2, 2.8]) k.rbox(0.3, 0.45, 1.1, s * 1.65, 1.35, z, m.get('vehicleOlive'), { radius: 0.04 });
+  }
+  // Eight wheels.
+  const tyre = new THREE.CylinderGeometry(0.62, 0.62, 0.48, 18);
+  tyre.rotateZ(Math.PI / 2);
+  const hub = new THREE.CylinderGeometry(0.3, 0.3, 0.5, 8);
+  hub.rotateZ(Math.PI / 2);
+  for (const z of [-2.65, -1.4, 0.95, 2.2]) {
+    for (const s of [-1, 1]) {
+      k.mesh(tyre, m.get('rubber'), s * 1.38, 0.62, z);
+      k.mesh(hub, armour, s * 1.4, 0.62, z, { cast: false });
+    }
+  }
+  // Remote weapon station, hatches, periscopes, lights, antennas.
+  k.rbox(0.9, 0.5, 1.0, 0.2, 2.05, -0.6, armour, { radius: 0.06 });
+  k.cylinder(0.05, 1.2, 0.2, 2.35, -1.6, m.get('metalDark'), { segments: 8, rx: Math.PI / 2 });
+  k.box(0.3, 0.25, 0.25, 0.55, 2.4, -0.7, m.get('glass'), { cast: false });
+  for (const [x, z] of [[-0.6, -1.4], [-0.6, 1.5], [0.6, 1.5]] as const) k.cylinder(0.35, 0.08, x, 2.05, z, armour, { segments: 12 });
+  for (const s of [-1, 1]) {
+    k.box(0.24, 0.16, 0.08, s * 0.95, 1.55, -3.55, m.get('glassLit'), { cast: false, rx: -0.6 });
+    k.cylinder(0.025, 2.6, s * 1.1, 2.05, 3.2, m.get('metalDark'), { segments: 4 });
+  }
+  k.snow(2.4, 5.4, 0, 2.08, 0.6, 0.12);
+  k.collider('box', 1.55, 1.15, 3.9, 0, 1.15, 0);
+  return k.result();
+};

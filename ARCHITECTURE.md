@@ -127,6 +127,14 @@ Changing any of these reshapes the world with no system changes. For example, mo
 - `Snowfall`: up to 16k GPU-animated points that wrap around the camera. The CPU only updates uniforms.
 - Wind, which feeds tree sway, snow drift and the audio gusts.
 
+**Visual-direction pass.**
+- **Arctic Day:** the new default preset.
+- **Per-preset parameters:** `aurora` (a sky-shader curtain layer), `mist` (`environment/GroundMist.ts`: terrain-hugging cylindrical billboards around the camera with soft bases, near and far fades and wind drift) and a split-tone `gradeHighlight`/`gradeShadow` applied in the cinematic grade pass.
+- **Terrain rock:** exposed on steep faces, wind-scoured patches, ridges and alpine ground, with tri-planar weighting, a cold granite tone, rock-normal relief and snow held on upward ledges. `createCragGeometry` adds faceted outcrops scattered per vegetation cell, with collision.
+- **Light shafts:** `MaterialLibrary.lightCone()` is a shared additive shaft for floodlights, lamps, gate lights and the light tower, toggled with the artificial lights. Guards carry rifle-mounted torch beams on the new `CharacterVisual.muzzle` anchor.
+- **Interiors and steam:** `industrialInterior()` adds epoxy floors, a flanged pipe run with a valve, a cable tray, fluorescent fittings and `MaterialLibrary.stencil()` signage. `environment/Steam.ts` runs steam and smoke emitters from `steam*`/`smoke*` prefab anchors, fully on the GPU.
+- **New prefabs:** an 8×8 APC (`buildApc`) and a log cabin (`buildCabin`).
+
 **Configurable lighting (build 0.3).** Each time-of-day preset also sets `industrialLight` (floodlight intensity) and `snowBrightness`. `QualityPreset.industrialLights` sets how many floodlight masts and light towers get real shadowless spotlights (Low 0, Medium 2, High 4, Ultra 6); the rest use emissive heads plus light-pool decals. The night preset is brighter and more readable. Snowfall uses two GPU layers: a dense near layer, and a large, sparse far layer with bigger flakes that fade into the fog, so snow reads at different distances.
 
 **Day/night architecture:** the presets are the keyframes, so a continuous cycle only needs to interpolate preset values over a clock and call the same apply path (planned). Toggling artificial lights switches emissive windows and lamps, lamp light pools and searchlights.

@@ -2,7 +2,16 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
-> **Status: build 0.3 (environment detail, character quality and stealth foundation).** On top of build 0.2:
+> **Visual-direction pass (after build 0.3).** The art direction now follows a set of reference images:
+> - **Arctic Day** is the default look: pale blue haze, a cool colour grade, dark exposed rock with snow on the ledges, and crag outcrops.
+> - **Night:** an aurora borealis, visible floodlight shafts, guard torch beams and ground mist.
+> - **Operative:** white brush-stroke camo, quad night-vision, and a rifle held at the ready.
+> - **Interiors:** pipes, cable trays, fluorescent fittings, stencilled signage, epoxy floors and steam.
+> - **New set pieces:** armoured vehicles, log cabins on the insertion ridge, and yellow tarps.
+>
+> The references were used only as mood and quality targets; everything is built from geometry, materials and shaders.
+>
+> **Build 0.3 (environment detail, character quality and stealth foundation).** On top of build 0.2:
 > - **Operative:** a rebuilt winter soldier with proper walk, run and crouch animation, natural turning, and head-look toward the camera.
 > - **Guard patrols:** guards pause, look around and walk more naturally, and each can be configured individually.
 > - **Basic stealth:** hide behind objects, in spruce branches or behind snow banks. A HUD read-out (Visible / Hidden / Unseen) and a detection meter show whether it's working.
@@ -56,7 +65,7 @@ Useful for testing and support:
 | Parameter | Values |
 | --- | --- |
 | `quality` | `low`, `medium`, `high`, `ultra` (overrides the saved setting) |
-| `time` | `dawn`, `overcast`, `dusk`, `night` |
+| `time` | `day` (Arctic Day, default), `dawn`, `overcast`, `dusk`, `night` |
 | `weather` | `clear`, `snow`, `blizzard` |
 | `perf` | `1` shows the performance overlay |
 | `test` | `1` is automation mode: no audio, no pause when pointer lock is lost |

@@ -35,7 +35,9 @@ export type StructureType =
   | 'snowmobile'
   | 'lightTrailer'
   | 'supplyTent'
-  | 'ammoCrates';
+  | 'ammoCrates'
+  | 'cabin'
+  | 'apc';
 
 export type StructureParams = Record<string, number | string | boolean>;
 
@@ -147,6 +149,13 @@ export const HELIPORT_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'supplyTent', x: 50, z: -79, rotation: 0, params: { length: 5 } },
   { type: 'ammoCrates', x: -38, z: -28, rotation: 20 },
   { type: 'ammoCrates', x: 58, z: 72, rotation: -30 },
+
+  // Armour in the motor pool.
+  { type: 'apc', x: -60, z: 52, rotation: 90 },
+  { type: 'apc', x: 36, z: -48, rotation: 0 },
+  // Trappers' cabins on the insertion ridge (outside the wire).
+  { id: 'cabin-west', type: 'cabin', x: 150, z: 176, rotation: 300 },
+  { id: 'cabin-east', type: 'cabin', x: 181, z: 184, rotation: 330, params: { width: 5.6, depth: 4.6 } },
 
   // Industrial floodlighting over the pads.
   { type: 'floodMast', x: -20, z: 30 },

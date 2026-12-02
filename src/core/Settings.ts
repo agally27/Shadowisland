@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   masterVolume: 0.7,
   showPerformance: false,
   showControls: true,
-  timeOfDay: 'dusk',
+  timeOfDay: 'day',
   weather: 'snow',
 };
 

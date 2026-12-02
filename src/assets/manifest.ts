@@ -24,6 +24,7 @@ export const ASSET_MANIFEST = {
   'structure.watchtower': { description: 'Timber/steel watchtower with searchlight mount.' },
   'prop.container': { description: '20/40ft shipping container.' },
   'prop.helicopter': { description: 'Medium transport helicopter.' },
+  'prop.apc': { description: '8x8 armoured personnel carrier.' },
   'prop.truck': { description: '6x6 military truck (cargo / fuel variants).' },
   'structure.headquarters': { description: 'Two-storey command building.' },
   'structure.garage': { description: 'Three-bay vehicle maintenance garage.' },

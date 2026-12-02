@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { TerrainHeightSampler } from '../terrain/TerrainHeightSampler';
 import type { PhysicsWorld } from '../../core/PhysicsWorld';
 import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
-import { createPineGeometry, createRockGeometry, getBranchTexture, type PineGeometry } from './TreeFactory';
+import { createCragGeometry, createPineGeometry, createRockGeometry, getBranchTexture, type PineGeometry } from './TreeFactory';
 import { hash2, SeededRandom } from '../../utils/random';
 import { smoothstep } from '../../utils/math';
 
@@ -53,6 +53,7 @@ export class VegetationSystem {
   private readonly cardMaterial: THREE.MeshStandardMaterial;
   private readonly cardDepth: THREE.MeshDepthMaterial;
   private readonly rockGeo: THREE.BufferGeometry;
+  private readonly cragGeo: THREE.BufferGeometry;
   private readonly treeMaterial: THREE.MeshStandardMaterial;
   private readonly windUniforms = { uTime: { value: 0 }, uWind: { value: 0.5 } };
   private drawDistance = 900;
@@ -83,6 +84,7 @@ export class VegetationSystem {
       low: Array.from({ length: VARIANTS }, (_, i) => createPineGeometry(seed + i * 17, 'low')),
     };
     this.rockGeo = createRockGeometry(seed + 3);
+    this.cragGeo = createCragGeometry(seed + 4);
     this.treeMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
     this.treeMaterial.name = 'pine';
     const branch = getBranchTexture();
@@ -217,6 +219,36 @@ export class VegetationSystem {
       }
     }
 
+    // Outcrops and crags on slopes, ridges and wind-scoured ground.
+    const crags: THREE.Matrix4[] = [];
+    for (let k = 0; k < 34; k++) {
+      const x = ox + rng.next() * CELL;
+      const z = oz + rng.next() * CELL;
+      const s = this.sampler.sample(x, z);
+      if (s.h < 1.5 || s.roadW > 0.02 || s.padW > 0.05 || this.exclusion(x, z)) continue;
+      const nrm = this.sampler.normalAt(x, z, 3);
+      const scoured = this.sampler.variation(x, z, 0.028);
+      const want = (nrm.y < 0.95 && nrm.y > 0.6) || scoured > 0.35 || s.h > 110;
+      if (!want || rng.next() > 0.6) continue;
+      const cluster = rng.int(1, 3);
+      for (let i = 0; i < cluster; i++) {
+        const size = rng.range(1.6, 6.5) * (i === 0 ? 1 : 0.55) * (s.h > 110 ? 1.4 : 1);
+        const px = x + rng.range(-1, 1) * size * i;
+        const pz = z + rng.range(-1, 1) * size * i;
+        const py = this.sampler.heightAt(px, pz);
+        q.setFromEuler(new THREE.Euler(rng.range(-0.15, 0.15), rng.next() * Math.PI * 2, rng.range(-0.15, 0.15)));
+        crags.push(new THREE.Matrix4().compose(new THREE.Vector3(px, py - size * 0.35, pz), q, new THREE.Vector3(size * rng.range(0.9, 1.5), size, size * rng.range(0.8, 1.2))));
+        if (size > 1.2) {
+          this.physics.addStaticShape({
+            shape: 'cylinder',
+            size: new THREE.Vector3(size * 0.8, size * 0.55, 0),
+            position: new THREE.Vector3(px, py + size * 0.1, pz),
+          });
+          this.colliderCount++;
+        }
+      }
+    }
+
     const group = new THREE.Group();
     group.name = `veg:${c.ix},${c.iz}`;
     const tint = new THREE.Color();
@@ -242,6 +274,7 @@ export class VegetationSystem {
       c.trees.push({ matrices: list, promoted: new Uint8Array(list.length) });
     }
     if (rocks.length) makeInst(this.rockGeo, this.materials.get('rock'), rocks, true);
+    if (crags.length) makeInst(this.cragGeo, this.materials.get('rock'), crags, true);
     c.group = group;
     this.lastNearOrigin.set(Infinity, Infinity); // new trees may need promoting
   }

@@ -23,6 +23,7 @@ const BANK_SIDES: Partial<Record<StructureType, { sides: Side[]; scale: number }
   guardBooth: { sides: ['-x', '-z'], scale: 0.6 },
   crateStack: { sides: ['+x', '-z'], scale: 0.6 },
   commsMast: { sides: ['+x'], scale: 0.6 },
+  cabin: { sides: ['-z', '+x', '-x'], scale: 1.2 },
 };
 
 let bankGeometry: THREE.BufferGeometry | null = null;

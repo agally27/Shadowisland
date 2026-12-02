@@ -101,7 +101,12 @@ export function buildChunkGeometry(
       if (h < -1.5) col.lerp(SEABED, smoothstep(-1.5, -8, h));
       colors.set([col.r, col.g, col.b], v * 3);
       // Rock on steep slopes; built surfaces never show rock.
-      rock[v] = smoothstep(0.84, 0.66, ny) * (1 - Math.max(pw, rw)) * smoothstep(-1, 2, h);
+      // Exposed rock: steep faces, plus patches on moderate slopes, ridges and
+      // high ground (wind-scoured), broken up by noise. Built surfaces never.
+      const steep = smoothstep(0.95, 0.78, ny);
+      const scoured = smoothstep(0.2, 0.5, sampler.variation(x, z, 0.028)) * smoothstep(0.99, 0.9, ny);
+      const alpine = smoothstep(90, 200, h) * smoothstep(0.99, 0.9, ny) * 0.8;
+      rock[v] = Math.min(1, Math.max(steep, scoured, alpine)) * (1 - Math.max(pw, rw)) * smoothstep(-1, 2, h);
       road[v * 2] = roadInfo[v * 2]!;
       road[v * 2 + 1] = roadInfo[v * 2 + 1]!;
     }
