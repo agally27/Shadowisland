@@ -29,6 +29,8 @@ export interface ShadowIslandDebugApi {
   sceneStats(): Record<string, number>;
   /** Enable/disable hostile AI (deterministic automated tests). */
   setAIEnabled(on: boolean): void;
+  /** Capture mode (?capture=1): advance `n` frames of `dt` seconds each. */
+  step(n?: number, dt?: number): void;
   /** Diagnostics: skip rendering (measures simulation CPU in isolation). */
   setRenderEnabled(on: boolean): void;
   interactionPrompt(): string | null;
@@ -89,6 +91,9 @@ export function installDebugApi(game: Game): void {
     assetErrors: () => [...game.assets.errors],
     setRenderEnabled: (on) => {
       game.renderEnabled = on;
+    },
+    step: (n = 1, dt = 1 / 30) => {
+      for (let i = 0; i < n; i++) game.stepFrame(dt);
     },
     setAIEnabled: (on) => {
       game.ai.enabled = on;

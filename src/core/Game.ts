@@ -34,6 +34,11 @@ export interface GameOptions {
   quality?: QualityLevel;
   /** Automated-test mode: no audio, no pointer-lock pause, debug hooks. */
   test: boolean;
+  /**
+   * Frame-capture mode: the real-time loop is not started; frames advance only
+   * through the debug API's `step()` with a fixed delta (offline video capture).
+   */
+  capture?: boolean;
   showPerf?: boolean;
   timeOfDay?: GameSettings['timeOfDay'];
   weather?: GameSettings['weather'];
@@ -221,7 +226,7 @@ export class Game {
     this.ui.hideLoading();
     this.enterMenu();
     this.loop = new GameLoop((dt, t) => this.frame(dt, t));
-    this.loop.start();
+    if (!this.options.capture) this.loop.start();
     installDebugApi(this);
   }
 
@@ -436,6 +441,14 @@ export class Game {
       if (input.wasPressed('pause') && !this.ui.settingsOpen && performance.now() - this.lastLockLoss > 300) this.resume();
     }
   }
+
+  /** Advance exactly one frame with a fixed delta (capture mode). */
+  stepFrame(dt: number): void {
+    this.captureTime += dt;
+    this.frame(dt, this.captureTime);
+  }
+
+  private captureTime = 0;
 
   private frame(dt: number, time: number): void {
     const cpuStart = performance.now();
