@@ -102,9 +102,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05080c; col
 .status .zone { color: var(--ui-dim); }
 .status .stealth { font-size: 13px; letter-spacing: 0.24em; padding-left: 14px; position: relative; }
 .status .stealth::before { content: ''; position: absolute; left: 0; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
-.status .stealth.unseen { color: #8fd3c8; }
-.status .stealth.hidden { color: #7fb2ff; }
-.status .stealth.visible { color: var(--ui-alert); }
+.status .stealth.is-unseen { color: #8fd3c8; }
+.status .stealth.is-hidden { color: #7fb2ff; }
+.status .stealth.is-visible { color: var(--ui-alert); }
 .detect { width: 160px; height: 4px; background: rgba(255, 255, 255, 0.1); }
 .detect > div { height: 100%; width: 0; transition: width 0.12s linear, background 0.2s; }
 

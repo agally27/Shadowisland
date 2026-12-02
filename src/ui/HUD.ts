@@ -43,7 +43,7 @@ export class HUD {
     this.promptText = el('span', '', '', this.prompt);
     const status = el('div', 'status', undefined, this.root);
     this.zone = el('div', 'zone', '', status);
-    this.stealth = el('div', 'stealth unseen', 'Unseen', status);
+    this.stealth = el('div', 'stealth is-unseen', 'Unseen', status);
     this.stealth.setAttribute('data-testid', 'stealth-status');
     const detect = el('div', 'detect', undefined, status);
     detect.title = 'Detection';
@@ -123,7 +123,8 @@ export class HUD {
     const label = status.visibility === 'visible' ? 'Visible' : status.visibility === 'hidden' ? 'Hidden' : 'Unseen';
     if (this.stealth.textContent !== label) {
       this.stealth.textContent = label;
-      this.stealth.className = `stealth ${status.visibility}`;
+      // Prefixed: a bare 'hidden' class would collide with the display:none utility.
+      this.stealth.className = `stealth is-${status.visibility}`;
     }
     this.detectBar.style.width = `${Math.round(status.detection * 100)}%`;
     this.detectBar.style.background = status.detection > 0.75 ? 'var(--ui-alert)' : status.detection > 0.3 ? 'var(--ui-warn)' : '#9fb3c0';
