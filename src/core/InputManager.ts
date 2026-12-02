@@ -14,6 +14,8 @@ export class InputManager {
   private readonly pressed = new Set<string>();
   private bindings: InputBindings = DEFAULT_BINDINGS;
   private mouseDX = 0;
+  /** Analog movement from the touch stick (x = right, y = forward). */
+  private analog = { x: 0, y: 0 };
   private mouseDY = 0;
   private dragging = false;
   private enabled = true;
@@ -41,6 +43,7 @@ export class InputManager {
       this.down.clear();
       this.pressed.clear();
       this.mouseDX = this.mouseDY = 0;
+      this.analog = { x: 0, y: 0 };
     }
   }
 
@@ -57,7 +60,13 @@ export class InputManager {
   moveAxis(): { x: number; y: number } {
     const x = (this.isDown('moveRight') ? 1 : 0) - (this.isDown('moveLeft') ? 1 : 0);
     const y = (this.isDown('moveForward') ? 1 : 0) - (this.isDown('moveBackward') ? 1 : 0);
+    if ((x === 0 && y === 0) && this.enabled) return { x: this.analog.x, y: this.analog.y };
     return { x, y };
+  }
+
+  /** Analog movement intent from a virtual stick, each axis in [-1, 1]. */
+  setAnalogMove(x: number, y: number): void {
+    this.analog = { x, y };
   }
 
   consumeMouseDelta(): { dx: number; dy: number } {

@@ -342,3 +342,29 @@ test.describe('enemy AI', () => {
     expect(['alert', 'evasion', 'caution']).toContain(phase);
   });
 });
+
+test.describe('touch devices', () => {
+  test.use({ viewport: { width: 750, height: 342 }, hasTouch: true, isMobile: true });
+
+  test('on-screen stick moves the player and buttons crouch and pause', async ({ page }) => {
+    // touch=1 forces the touch UI (headless Chromium reports a fine pointer).
+    await bootGame(page, 'quality=low&test=1&touch=1');
+    await page.getByTestId('start-button').tap();
+    await expect(page.getByTestId('touch-controls')).toBeVisible();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, pts: Array<[number, number]>) =>
+      cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const before = await player(page);
+    await touch('touchStart', [[120, 230]]);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [[120, 230 - i * 12]]);
+    await frames(page, 8);
+    await touch('touchEnd', []);
+    const moved = await player(page);
+    expect(Math.hypot(moved.x - before.x, moved.z - before.z)).toBeGreaterThan(1);
+    await page.getByText('Crouch', { exact: true }).tap();
+    await frames(page, 3);
+    expect((await player(page)).stance).toBe('crouching');
+    await page.locator('.touch-pause').tap();
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.state)).toBe('paused');
+  });
+});

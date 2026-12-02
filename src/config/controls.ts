@@ -24,13 +24,14 @@ export const DEFAULT_BINDINGS: InputBindings = {
   moveBackward: ['KeyS', 'ArrowDown'],
   moveLeft: ['KeyA', 'ArrowLeft'],
   moveRight: ['KeyD', 'ArrowRight'],
-  run: ['ShiftLeft', 'ShiftRight'],
+  // Touch* codes are virtual keys pressed by the on-screen touch controls.
+  run: ['ShiftLeft', 'ShiftRight', 'TouchRun'],
   // Ctrl is the requested crouch key. Browsers reserve Ctrl+W (close tab), so
   // C is bound as an always-safe alternative.
-  crouch: ['ControlLeft', 'ControlRight', 'KeyC'],
-  jump: ['Space'],
-  interact: ['KeyE'],
-  pause: ['Escape', 'KeyP'],
+  crouch: ['ControlLeft', 'ControlRight', 'KeyC', 'TouchCrouch'],
+  jump: ['Space', 'TouchJump'],
+  interact: ['KeyE', 'TouchInteract'],
+  pause: ['Escape', 'KeyP', 'TouchPause'],
   togglePerf: ['F2', 'Backquote'],
   toggleControls: ['KeyH'],
   toggleDebug: ['F4'],

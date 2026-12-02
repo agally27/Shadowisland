@@ -34,7 +34,7 @@ This is an original intellectual property. All geometry, textures and sounds are
 ## Requirements
 
 - Node.js **20 or newer** (developed on Node 22) and npm.
-- A desktop browser with **WebGL 2**: current Chrome, Edge, Firefox or Safari 15+. Hardware acceleration must be enabled.
+- A browser with **WebGL 2**: current Chrome, Edge, Firefox or Safari 15+, with hardware acceleration enabled. Desktop gives the best experience; phones and tablets get touch controls and Low quality.
 
 ## Install & run
 
@@ -60,6 +60,13 @@ Open the URL and click **Begin Infiltration**. The mouse is captured (pointer lo
 | ` (backquote) or F2 | Performance overlay |
 | F4 | Debug: show guard vision cones |
 
+**Phones and tablets.** Touch devices get on-screen controls automatically:
+- **Move:** drag anywhere on the left side; a stick appears under your thumb.
+- **Look:** drag on the right side.
+- **Buttons:** **Run** and **Crouch** are toggles; **Jump**, **Use** (interact) and **II** (pause) are taps.
+
+Landscape works best. Phones and tablets default to **Low** quality, which has no shadow pass. Add `?touch=1` to the URL to force the touch controls on any device.
+
 **Stealth basics.** Guards see in a cone, and notice you in any direction within a few metres. Crouching halves how visible you are and keeps you quieter. Containers, buildings, vehicles, snow piles and banks, and spruce branches all block line of sight. The HUD at the bottom left shows **Unseen** (no guard is looking your way), **Hidden** (a guard is looking your way but cover blocks the view) or **Visible**, plus a detection meter. Guards leave footprints you can read; so do you.
 
 Crouch is also bound to **C** because browsers reserve **Ctrl+W** to close the tab, and a web page cannot block it. Bindings are defined in [`src/config/controls.ts`](src/config/controls.ts).
@@ -75,6 +82,7 @@ Useful for testing and support:
 | `weather` | `clear`, `snow`, `gale` (wind-driven snow, default), `blizzard` |
 | `perf` | `1` shows the performance overlay |
 | `test` | `1` is automation mode: no audio, no pause when pointer lock is lost |
+| `touch` | `1` forces the on-screen touch controls |
 
 Example: `http://localhost:5173/?quality=medium&time=night&perf=1`
 

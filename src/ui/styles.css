@@ -137,3 +137,56 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05080c; col
   .menu { padding: 16px; }
   .btn { min-width: 200px; }
 }
+
+/* ---- Touch controls (phones / tablets) ---------------------------------- */
+.touch-controls { position: absolute; inset: 0; touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch-controls.hidden { display: none; }
+.touch-zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; }
+.touch-move { left: 0; width: 45%; }
+.touch-look { right: 0; width: 55%; }
+.touch-stick {
+  position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
+  border: 2px solid rgba(168, 240, 228, 0.45); background: rgba(8, 12, 18, 0.28); pointer-events: none;
+}
+.touch-stick.hidden { display: none; }
+.touch-knob {
+  position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%;
+  background: rgba(168, 240, 228, 0.55); transform: translate(-50%, -50%);
+}
+.touch-buttons {
+  position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(2, 64px); gap: 12px; pointer-events: none;
+}
+.touch-btn {
+  width: 64px; height: 64px; border-radius: 50%; pointer-events: auto; touch-action: none;
+  border: 1.5px solid rgba(168, 240, 228, 0.5); background: rgba(8, 12, 18, 0.45); color: var(--ui-text);
+  font-family: var(--ui-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.touch-btn.on { background: rgba(127, 209, 199, 0.45); color: #fff; border-color: var(--ui-accent-strong); }
+.touch-pause {
+  position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+  width: 44px; height: 44px; font-size: 14px;
+}
+.touch-hint {
+  position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  font-family: var(--ui-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ui-dim);
+  pointer-events: none; white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .touch-buttons { grid-template-columns: repeat(2, 56px); gap: 10px; }
+  .touch-btn { width: 56px; height: 56px; font-size: 10px; }
+}
+
+/* Short landscape screens (phones): compact menu so every button fits. */
+@media (max-height: 520px) {
+  .menu-inner { gap: 8px; padding: 12px 0; max-width: 620px; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  .menu h1 { font-size: 26px; }
+  .menu p.brief { font-size: 12px; line-height: 1.45; margin: 0; }
+  .menu .buttons { flex-direction: row; flex-wrap: wrap; }
+  .menu .btn { padding: 10px 18px; font-size: 13px; }
+  .menu .foot { margin-top: 4px; }
+}
+/* Touch devices: the keyboard table is irrelevant (on-screen controls instead). */
+@media (pointer: coarse) {
+  .menu .controls-table, .menu h3.kicker { display: none; }
+}

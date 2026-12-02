@@ -29,6 +29,7 @@ import { HELIPORT_MISSION } from '../gameplay/missions/heliportInfiltration';
 import { AudioManager } from '../audio/AudioManager';
 import { UIManager } from '../ui/UIManager';
 import { installDebugApi } from './DebugApi';
+import { TouchControls, isTouchDevice } from '../ui/TouchControls';
 import { FootprintSystem } from '../environment/Footprints';
 import { GroundMist } from '../environment/GroundMist';
 import { SteamSystem, type SteamEmitter } from '../environment/Steam';
@@ -69,6 +70,8 @@ export class Game {
   readonly perf = new PerformanceMonitor();
   /** Debug/capture: fixed camera pose that replaces the follow camera while set. */
   cameraOverride: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  /** On-screen controls (phones / tablets only). */
+  touch: TouchControls | null = null;
   readonly assets = new AssetManager();
   pipeline!: RenderPipeline;
   physics!: PhysicsWorld;
@@ -126,6 +129,7 @@ export class Game {
     const from = this.stateValue;
     if (from === next) return;
     this.stateValue = next;
+    this.touch?.setVisible(next === 'playing');
     this.events.emit('state:changed', { from, to: next });
   }
 
@@ -164,6 +168,7 @@ export class Game {
       this.ui.result.show('failed', 'Graphics context lost', 'The browser reset the graphics device. Reload the page to continue.', [['Reload', () => location.reload()]]);
     });
     this.input = new InputManager(this.pipeline.canvas);
+    if (isTouchDevice()) this.touch = new TouchControls(this.uiRoot, this.input);
 
     await progress(0.04, 'Starting physics');
     this.physics = await PhysicsWorld.create();
@@ -292,7 +297,8 @@ export class Game {
     this.tpCamera.invertY = s.invertY;
     this.audio.setVolume(s.masterVolume);
     this.ui.perf.setVisible(s.showPerformance);
-    this.ui.hud.setGuideVisible(s.showControls);
+    // The keyboard guide is meaningless on touch devices.
+    this.ui.hud.setGuideVisible(s.showControls && !this.touch);
   }
 
   private openSettingsFrom(origin: 'menu' | 'pause'): void {
@@ -318,7 +324,7 @@ export class Game {
       }
     });
     this.pipeline.canvas.addEventListener('click', () => {
-      if (this.state === 'playing' && !this.input.pointerLocked && !this.options.test) void this.input.requestPointerLock();
+      if (this.state === 'playing' && !this.input.pointerLocked && !this.options.test && !this.touch) void this.input.requestPointerLock();
     });
     this.events.on('player:captured', () => this.onCaptured());
     this.events.on('mission:complete', () => this.onMissionComplete());
@@ -349,7 +355,7 @@ export class Game {
     this.tpCamera.snapBehind(this.player.controller.facing);
     this.world.zones.resetTracking();
     this.setState('playing');
-    if (!this.options.test) void this.input.requestPointerLock();
+    if (!this.options.test && !this.touch) void this.input.requestPointerLock();
     this.events.emit('mission:message', { text: 'Objective: infiltrate the heliport. Stay out of sight.', tone: 'info' });
   }
 
@@ -368,7 +374,7 @@ export class Game {
     this.ui.settings.close();
     this.input.setEnabled(true);
     this.setState('playing');
-    if (!this.options.test) void this.input.requestPointerLock();
+    if (!this.options.test && !this.touch) void this.input.requestPointerLock();
   }
 
   private saveCheckpoint(id: string): void {
@@ -398,7 +404,7 @@ export class Game {
     this.ui.hud.show(true);
     this.input.setEnabled(true);
     this.setState('playing');
-    if (!this.options.test) void this.input.requestPointerLock();
+    if (!this.options.test && !this.touch) void this.input.requestPointerLock();
   }
 
   quitToMenu(): void {
@@ -434,7 +440,7 @@ export class Game {
         this.ui.result.hide();
         this.input.setEnabled(true);
         this.setState('playing');
-        if (!this.options.test) void this.input.requestPointerLock();
+        if (!this.options.test && !this.touch) void this.input.requestPointerLock();
       }],
       ['Main menu', () => this.quitToMenu()],
     ]);
@@ -536,7 +542,7 @@ export class Game {
         stance: this.player.crouched ? 'Crouched' : this.player.running ? 'Running' : this.player.controller.actualSpeed > 0.3 ? 'Walking' : 'Standing',
         heading,
         nearBoundary: this.world.waterDepth(this.player.position.x, this.player.position.z) > 0.2,
-        pointerLocked: this.input.pointerLocked || this.options.test,
+        pointerLocked: this.input.pointerLocked || this.options.test || this.touch !== null,
         ...this.ai.stealthStatus(),
       });
     }

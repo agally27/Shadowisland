@@ -16,7 +16,7 @@ export interface GameSettings {
   weather: WeatherId;
 }
 
-const STORAGE_KEY = 'shadow-island.settings.v2';
+const STORAGE_KEY = 'shadow-island.settings.v3';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   quality: 'high',
@@ -45,7 +45,10 @@ function sanitize(raw: Partial<GameSettings>): GameSettings {
 /** Picks a sensible default quality from the device before any saved choice. */
 function detectQuality(): QualityLevel {
   const cores = navigator.hardwareConcurrency ?? 4;
-  const mobile = /Mobi|Android/i.test(navigator.userAgent);
+  const ua = navigator.userAgent;
+  // iPadOS reports a desktop Mac user agent; touch points give it away.
+  const tablet = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  const mobile = /Mobi|Android|iPhone|iPad/i.test(ua) || tablet;
   if (mobile || cores <= 2) return 'low';
   if (cores <= 4) return 'medium';
   return 'high';
