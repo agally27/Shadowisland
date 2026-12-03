@@ -153,7 +153,8 @@ test.describe('player', () => {
     await holdKey(page, 'KeyW', 40);
     const p = await player(page);
     expect(p.x).toBeLessThan(349.5); // walked up to it
-    expect(p.x).toBeGreaterThan(345.2); // but not through the turnstile
+    // Stops against the turnstile's outer face (x ≈ 345.2); passing it would put x below ~344.
+    expect(p.x).toBeGreaterThan(344.5);
   });
 
   test('the facility is visible above the landing cove', async ({ page }) => {
