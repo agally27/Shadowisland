@@ -160,8 +160,9 @@ test.describe('player', () => {
     await frames(page, 4);
     const p = await player(page);
     // From eye height on the overlook to the postern and into the barracks yard.
-    for (const target of [[14, 36, 494], [24, 36, 470], [60, 36, 450]]) {
-      const hit = await page.evaluate(([y, t]) => window.__shadowIsland!.lineOfSight([-63, y as number, 439], t as number[]), [p.ground + 1.6, target] as const);
+    for (const target of [[14, 37, 494], [24, 37, 470], [60, 37, 450]]) {
+      const eye = [p.x, p.y + 1.6, p.z];
+      const hit = await page.evaluate(([e, t]) => window.__shadowIsland!.lineOfSight(e, t), [eye, target] as const);
       expect(hit).toBeNull();
     }
     // The overlook stands above the compound.
