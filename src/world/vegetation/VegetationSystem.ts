@@ -79,6 +79,8 @@ export class VegetationSystem {
     private readonly exclusion: (x: number, z: number) => boolean,
     halfSize: number,
     private readonly seed: number,
+    /** Exclusion for rocks and crags (defaults to the tree exclusion). */
+    private readonly rockExclusion: (x: number, z: number) => boolean = exclusion,
   ) {
     this.group.name = 'vegetation';
     this.density = sampler.island.forestDensity ?? 1;
@@ -208,7 +210,7 @@ export class VegetationSystem {
       const z = oz + rng.next() * CELL;
       if (rng.next() > 0.55) continue;
       const s = this.sampler.sample(x, z);
-      if (s.h < 1 || s.roadW > 0.02 || s.padW > 0.3 || this.exclusion(x, z)) continue;
+      if (s.h < 1 || s.roadW > 0.02 || s.padW > 0.3 || this.rockExclusion(x, z)) continue;
       const size = 0.5 + Math.pow(rng.next(), 2.5) * 3.2;
       q.setFromEuler(new THREE.Euler(rng.range(-0.2, 0.2), rng.next() * Math.PI * 2, rng.range(-0.2, 0.2)));
       rocks.push(new THREE.Matrix4().compose(new THREE.Vector3(x, s.h - size * 0.2, z), q, new THREE.Vector3(size, size, size)));
@@ -228,7 +230,7 @@ export class VegetationSystem {
       const x = ox + rng.next() * CELL;
       const z = oz + rng.next() * CELL;
       const s = this.sampler.sample(x, z);
-      if (s.h < 1.5 || s.roadW > 0.02 || s.padW > 0.05 || this.exclusion(x, z)) continue;
+      if (s.h < 1.5 || s.roadW > 0.02 || s.padW > 0.05 || this.rockExclusion(x, z)) continue;
       const nrm = this.sampler.normalAt(x, z, 3);
       const scoured = this.sampler.variation(x, z, 0.028);
       const want = (nrm.y < 0.95 && nrm.y > 0.6) || scoured > 0.35 || s.h > 110;

@@ -17,18 +17,20 @@ export const PERIMETER: ReadonlyArray<readonly [number, number]> = [
 export const PERIMETER_GATES = [
   { id: 'main-gate', x: 346.6, z: 402, width: 12 },
   { id: 'sw-gate', x: -21, z: 489.4, width: 6 },
+  // Personnel turnstile beside the vehicle gate.
+  { id: 'ped-gate', x: 344.46, z: 416, width: 3 },
 ] as const;
 
 /** Outer fence line: perimeter offset outward (metres). */
 export const OUTER_FENCE_OFFSET = 8;
 
 /** Towers on perimeter corners (id → vertex). */
-export const PERIMETER_TOWERS: ReadonlyArray<{ id: string; x: number; z: number }> = [
+export const PERIMETER_TOWERS: ReadonlyArray<{ id: string; x: number; z: number; kind?: 'watchtower' | 'bunkerTower' }> = [
   { id: 'pt-north', x: 40, z: 112 },
-  { id: 'pt-north-east', x: 292, z: 132 },
-  { id: 'pt-east', x: 346, z: 290 },
+  { id: 'pt-north-east', x: 292, z: 132, kind: 'bunkerTower' },
+  { id: 'pt-east', x: 346, z: 290, kind: 'bunkerTower' },
   { id: 'pt-south-east', x: 300, z: 505 },
-  { id: 'pt-south', x: 90, z: 548 },
+  { id: 'pt-south', x: 90, z: 548, kind: 'bunkerTower' },
   { id: 'pt-west', x: -58, z: 400 },
   // Overlooks the cove gully: the first thing the operative sees from the beach.
   { id: 'pt-south-west', x: -30, z: 480 },
@@ -85,9 +87,13 @@ function segmentsWithGaps(
         const px = ax + (bx - ax) * t;
         const pz = az + (bz - az) * t;
         if (t > 0 && t < 1 && Math.hypot(px - g.x, pz - g.z) < gateReach) {
+          // Clamp the opening to this segment: a gate near a corner must not
+          // produce a reversed piece that spans the opening.
           const h = g.width / 2 / len;
-          next.push([ax, az, ax + (bx - ax) * (t - h), az + (bz - az) * (t - h)]);
-          next.push([ax + (bx - ax) * (t + h), az + (bz - az) * (t + h), bx, bz]);
+          const t0 = t - h;
+          const t1 = t + h;
+          if (t0 > 0.02) next.push([ax, az, ax + (bx - ax) * t0, az + (bz - az) * t0]);
+          if (t1 < 0.98) next.push([ax + (bx - ax) * t1, az + (bz - az) * t1, bx, bz]);
         } else {
           next.push([ax, az, bx, bz]);
         }
@@ -112,10 +118,20 @@ export const ISLAND_STRUCTURES: readonly StructurePlacement[] = [
     ([ax, az, bx, bz]): StructurePlacement => ({ type: 'fence', x: ax, z: az, params: { toX: bx, toZ: bz, height: 3.8 } }),
   ),
   // Guard towers on the perimeter corners, facing outward.
-  ...PERIMETER_TOWERS.map((t): StructurePlacement => ({ id: t.id, type: 'watchtower', x: t.x, z: t.z, rotation: outwardHeading(t.x, t.z) })),
+  // Steel lattice towers and cast-concrete towers alternate for variety.
+  ...PERIMETER_TOWERS.map((t): StructurePlacement => ({ id: t.id, type: t.kind ?? 'watchtower', x: t.x, z: t.z, rotation: outwardHeading(t.x, t.z) })),
   // Reinforced gates.
   { id: 'main-gate', type: 'gatehouse', x: 346.6, z: 402, rotation: 82, params: { width: 12 } },
-  { id: 'sw-gate', type: 'securityGate', x: -21, z: 489.4, rotation: 136, params: { width: 6 } },
+  { id: 'ped-gate', type: 'pedestrianGate', x: 344.46, z: 416, rotation: 81.3, params: { width: 3 } },
+  // Main-gate approach: barrier chicane, sandbagged sentry post and CCTV.
+  { type: 'jerseyBarrier', x: 364, z: 397, rotation: 82 },
+  { type: 'jerseyBarrier', x: 372, z: 407, rotation: 82 },
+  { type: 'jerseyBarrier', x: 380, z: 398, rotation: 82 },
+  { type: 'sandbags', x: 361, z: 424, rotation: 100, params: { radius: 2.4 } },
+  { type: 'cctvPost', x: 352, z: 421, rotation: 82 },
+  { type: 'cctvPost', x: 353, z: 386, rotation: 82 },
+  // Rotation aligns the gate's local X with the wall line (structure yaw is applied as -deg).
+  { id: 'sw-gate', type: 'securityGate', x: -21, z: 489.4, rotation: 226, params: { width: 6 } },
   // Logistics: warehouses and vehicle sheds along the service road.
   { id: 'warehouse-a', type: 'warehouse', x: 300, z: 250, rotation: 0, params: { width: 48, depth: 24 } },
   { id: 'warehouse-b', type: 'warehouse', x: 284, z: 182, rotation: 20, params: { width: 40, depth: 22 } },
@@ -127,6 +143,14 @@ export const ISLAND_STRUCTURES: readonly StructurePlacement[] = [
   { id: 'power-house', type: 'powerHouse', x: -18, z: 262, rotation: 90 },
   { type: 'fuelTank', x: 6, z: 300, params: { radius: 4, height: 6 } },
   { type: 'fuelTank', x: 6, z: 314, params: { radius: 4, height: 6 } },
+  // Exposed rock breaking through the snow on the climb from the landing cove.
+  ...([
+    [-222, 626, 4.5, 4], [-124, 630, 3.5, 3], [-168, 588, 4.5, 4], [-94, 600, 4, 4], [-140, 556, 5, 4],
+    [-66, 572, 4, 3], [-110, 528, 4.5, 4], [-250, 580, 6, 5], [-60, 640, 5, 4], [-88, 508, 3, 3],
+    [-204, 664, 1.6, 3], [-150, 648, 2.2, 3], [-116, 600, 1.4, 2], [-70, 549, 1.8, 3],
+    // Boulders along the gully sides (clear of the walking line).
+    [-150, 618, 2, 3], [-118, 572, 2.4, 3], [-100, 590, 1.6, 2], [-130, 548, 1.8, 3], [-84, 556, 2.2, 3], [-96, 522, 1.6, 2],
+  ] as const).map(([x, z, size, count]): StructurePlacement => ({ type: 'rockOutcrop', x, z, params: { size, count } })),
   // Concrete stair flight on the steepest stretch of the cove path.
   { id: 'cove-stairs', type: 'stairs', x: -64, z: 515, params: { toX: -37, toZ: 497, width: 2.4 } },
   // Perimeter floodlights and CCTV posts.

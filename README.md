@@ -2,6 +2,12 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
+> **Build 0.4.1 (footage review and environment refinement).**
+> - **The climb inland:** the cove gully now rises in stepped benches along a winding line, between knolls of exposed rock and boulder clusters, over uneven ground rather than a smooth snow ramp.
+> - **Perimeter:** a locked pedestrian turnstile beside the main gate, cast-concrete towers alternating with the steel lattice towers, and a barrier chicane, sandbagged post and CCTV on the gate approach.
+> - **Heliport & motor pool:** a fuel point with pumps and canopy, a fuel bowser, marked parking bays, a containerised generator, an equipment store and proper helipad edge lights.
+> - **Fixes:** the south-west gate is passable again (its frame was rotated across the opening), and the footpath no longer ends in a pit at the gate.
+>
 > **Blacksite geography and art-direction correction.** The island has been reshaped and the installation rebuilt around a contemporary research facility:
 > - **Island:** a compact, irregular rocky island ringed by cliffs, headlands and sea stacks. Moderate hills sit on the outer edges, and a broad, flat upper plateau carries the facility. There are no giant mountains.
 > - **Facility:** a layered perimeter that follows the plateau contours: a reinforced concrete wall with razor wire, an outer security fence, seven guard towers with searchlights, CCTV posts and a reinforced main gatehouse. Inside are the Directorate Research Block (a large concrete government research building), the heliport compound, warehouses, vehicle sheds, a power house with stacks, a comms array, and a service road climbing from a pier with a patrol boat.

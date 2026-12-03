@@ -106,7 +106,9 @@ export function buildChunkGeometry(
       const steep = smoothstep(0.95, 0.78, ny);
       const scoured = smoothstep(0.2, 0.5, sampler.variation(x, z, 0.028)) * smoothstep(0.99, 0.9, ny);
       const alpine = smoothstep(90, 200, h) * smoothstep(0.99, 0.9, ny) * 0.8;
-      rock[v] = Math.min(1, Math.max(steep, scoured, alpine)) * (1 - Math.max(pw, rw)) * smoothstep(-1, 2, h);
+      // Outcrops: the shader keeps snow on their up-facing ledges.
+      const outcrop = sampler.rockExposure(x, z) * 0.95;
+      rock[v] = Math.min(1, Math.max(steep, scoured, alpine, outcrop)) * (1 - Math.max(pw, rw)) * smoothstep(-1, 2, h);
       road[v * 2] = roadInfo[v * 2]!;
       road[v * 2 + 1] = roadInfo[v * 2 + 1]!;
     }

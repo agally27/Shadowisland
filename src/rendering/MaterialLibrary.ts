@@ -177,7 +177,8 @@ export class MaterialLibrary {
         map: tex,
         color: 0xffb46a,
         transparent: true,
-        opacity: 0.55,
+        // Kept moderate: stacked pools on snow were blowing out to beige.
+        opacity: 0.34,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         polygonOffset: true,

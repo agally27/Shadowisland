@@ -47,7 +47,15 @@ export type StructureType =
   | 'stairs'
   | 'pier'
   | 'patrolBoat'
-  | 'raidingCraft';
+  | 'raidingCraft'
+  | 'rockOutcrop'
+  | 'pedestrianGate'
+  | 'bunkerTower'
+  | 'fuelPoint'
+  | 'fuelBowser'
+  | 'parkingBay'
+  | 'genset'
+  | 'equipmentStore';
 
 export type StructureParams = Record<string, number | string | boolean>;
 
@@ -210,6 +218,18 @@ export const HELIPORT_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'barrelGroup', x: -58, z: -74, rotation: 0 },
   { type: 'barrelGroup', x: 82, z: -40, rotation: 30 },
   { type: 'barrelGroup', x: 8, z: 66, rotation: 70 },
+
+  // Refuelling point, bowser and marked vehicle bays (build 0.4.1).
+  { id: 'fuel-point', type: 'fuelPoint', x: 62, z: -30, rotation: 0 },
+  { type: 'fuelBowser', x: 64, z: -41, rotation: 0 },
+  { id: 'parking-bays', type: 'parkingBay', x: 30, z: -22, rotation: 0, params: { count: 5 } },
+  { type: 'truck', x: 21.6, z: -21.5, rotation: 180, params: { variant: 0, paint: 0 } },
+  { type: 'truck', x: 30, z: -21.5, rotation: 180, params: { variant: 1, paint: 1 } },
+  { type: 'apc', x: 38.4, z: -21.5, rotation: 180 },
+  { id: 'genset', type: 'genset', x: 75, z: 12, rotation: 0 },
+  { id: 'equipment-store', type: 'equipmentStore', x: 83, z: -80, rotation: 0 },
+  { type: 'cctvPost', x: -22, z: 86, rotation: 180 },
+  { type: 'cctvPost', x: -22, z: -86, rotation: 0 },
 
   { type: 'commsMast', x: 80, z: -70, params: { height: 26 } },
   { type: 'generator', x: 86, z: -50, rotation: 90 },

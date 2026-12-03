@@ -52,7 +52,20 @@ export interface IslandConfig {
    * fromH → toH, eased so it is gentle near the sea and steep near the top).
    * They open a sight line from the shore to the facility above.
    */
-  gullies?: Array<{ from: [number, number]; to: [number, number]; fromH: number; toH: number; width: number; ease: number }>;
+  gullies?: Array<{
+    from: [number, number]; to: [number, number]; fromH: number; toH: number; width: number; ease: number;
+    /** Stepped benches: riser height (m) and how strongly the floor is terraced (0..1). */
+    terraceStep?: number; terrace?: number;
+    /** Lateral wander of the gully axis (m) so the climb winds instead of running straight. */
+    meander?: number;
+  }>;
+  /**
+   * Authored rock outcrops: knolls of exposed, fractured rock pushed up through
+   * the snow (added after gullies and beaches so they stand proud of both).
+   */
+  outcrops?: ReadonlyArray<{ x: number; z: number; radius: number; height: number; stretch?: number; angle?: number }>;
+  /** Medium-scale undulation (m, frequency) off the plateau: uneven ground, not a flat snowfield. */
+  undulation?: { height: number; scale: number };
   /** Centre used for sea-ice placement and the ocean ring. */
   centre?: { x: number; z: number; radius: number };
   terrain: {
@@ -112,7 +125,24 @@ export const ISLAND_CONFIG: IslandConfig = {
     { x: 600, z: 446, radius: 55, slope: 0.15 },
   ],
   forestDensity: 0.35,
-  gullies: [{ from: [-188, 652], to: [-44, 506], fromH: 0.5, toH: 33, width: 70, ease: 1.7 }],
+  gullies: [{ from: [-188, 652], to: [-44, 506], fromH: 0.5, toH: 33, width: 70, ease: 1.7, terraceStep: 3.4, terrace: 0.6, meander: 10 }],
+  // Rock knolls flanking the climb from the landing cove to the plateau edge.
+  outcrops: [
+    { x: -222, z: 626, radius: 20, height: 6.5, stretch: 1.5, angle: 30 },
+    { x: -146, z: 650, radius: 15, height: 4.5, stretch: 1.3, angle: -20 },
+    { x: -124, z: 630, radius: 16, height: 5.5, stretch: 1.6, angle: 45 },
+    { x: -168, z: 588, radius: 17, height: 6, stretch: 1.4, angle: 40 },
+    { x: -134, z: 604, radius: 6, height: 1.6 },
+    { x: -94, z: 600, radius: 18, height: 7, stretch: 1.5, angle: 50 },
+    { x: -140, z: 556, radius: 19, height: 7.5, stretch: 1.3, angle: 35 },
+    { x: -108, z: 566, radius: 7, height: 2 },
+    { x: -66, z: 572, radius: 16, height: 6.5, stretch: 1.6, angle: 40 },
+    { x: -110, z: 528, radius: 18, height: 8, stretch: 1.4, angle: 45 },
+    { x: -88, z: 506, radius: 12, height: 4.5 },
+    { x: -250, z: 580, radius: 26, height: 9, stretch: 1.6, angle: 70 },
+    { x: -60, z: 640, radius: 24, height: 8, stretch: 1.5, angle: 20 },
+  ],
+  undulation: { height: 2.4, scale: 0.018 },
   centre: { x: 135, z: 300, radius: 520 },
   mountains: [
     // Moderate hills and rock masses around the outer edges (no giant peaks).

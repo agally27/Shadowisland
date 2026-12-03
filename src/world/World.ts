@@ -7,12 +7,17 @@ import { COMMS_STRUCTURES, COVE_STRUCTURES, DOCK_STRUCTURES, ISLAND_STRUCTURES, 
 import { sdPolygon } from '../utils/math';
 
 /** True within the central band of a configured beach-to-plateau gully. */
-function inGully(x: number, z: number): boolean {
+function inGully(x: number, z: number, band = 0.6): boolean {
   for (const g of ISLAND_CONFIG.gullies ?? []) {
     const gx = g.to[0] - g.from[0];
     const gz = g.to[1] - g.from[1];
-    const u = Math.max(0, Math.min(1, ((x - g.from[0]) * gx + (z - g.from[1]) * gz) / (gx * gx + gz * gz)));
-    if (Math.hypot(x - g.from[0] - gx * u, z - g.from[1] - gz * u) < g.width * 0.6) return true;
+    const len = Math.hypot(gx, gz);
+    const u = Math.max(0, Math.min(1, ((x - g.from[0]) * gx + (z - g.from[1]) * gz) / (len * len)));
+    // Same winding axis as the terrain sampler.
+    const wander = (g.meander ?? 0) * Math.sin(u * Math.PI) * Math.sin(u * Math.PI * 3 + 0.6);
+    const ax = g.from[0] + gx * u + (-gz / len) * wander;
+    const az = g.from[1] + gz * u + (gx / len) * wander;
+    if (Math.hypot(x - ax, z - az) < g.width * band) return true;
   }
   return false;
 }
@@ -106,6 +111,8 @@ export class World {
       // Gullies stay bare so the beach keeps its view of the facility.
       (x, z) => sdPolygon(x, z, OUTER_FENCE) > -10 || inGully(x, z) || this.clearings.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r),
       ISLAND_CONFIG.halfSize, ISLAND_CONFIG.seed,
+      // Rocks and crags may line the gully sides; only its walking line stays clear.
+      (x, z) => sdPolygon(x, z, OUTER_FENCE) > -10 || inGully(x, z, 0.12) || this.clearings.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r),
     );
     this.vegetation.setDistances(deps.quality.vegetationDistance, deps.quality.vegetationHighDetailDistance);
     this.group.add(this.vegetation.group);

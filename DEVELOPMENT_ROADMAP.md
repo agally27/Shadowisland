@@ -83,6 +83,14 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - ✅ Arctic Dusk with wind-driven snow as the default; no trees inside the fence; sea ice ring centred on the island
 - 🟡 The research block, warehouses and power house are exterior-only (interiors planned for v0.6)
 
+## Build 0.4.1: footage review & environment refinement ✅ / 🟡
+- ✅ Cove-to-plateau climb: authored rock outcrops (config `outcrops`) with exposed rock in the terrain shader, stepped benches and a winding axis in the gully, medium-scale undulation off the plateau, boulder clusters on the gully sides (walking line kept clear)
+- ✅ Perimeter: pedestrian turnstile beside the main gate (locked), cast-concrete tower variant on three corners, barrier chicane, sandbagged post and CCTV on the main-gate approach
+- ✅ Heliport & motor pool: fuel point with canopy and pumps, fuel bowser, marked parking bays with vehicles, containerised generator set, equipment store (racking, gas cage, drums), proper helipad edge-light fittings, CCTV on both compound gates
+- ✅ Lighting: faked ground light pools toned down (stacked pools were blowing out to beige)
+- ✅ Fixes: SW gate prefab was rotated 90° to the wall (a pillar blocked the opening); outer-fence gap at gates near a corner produced a reversed piece across the opening; the cove footpath ended in a 2 m cut at the gate (now runs through to the south link)
+- 🟡 Rock outcrops reuse the crag mesh (faceted); bespoke sculpted rock assets would read better up close
+
 ## Next: v0.4 Vertical-slice quality
 
 1. **Real-hardware performance pass.** Profile on mid-range and high-end GPUs. Tune shadow distance and cascades, vegetation density per quality, and LOD distances. Add per-instance tree LOD (impostors or billboards beyond about 300 m) and move vegetation cell building to a Web Worker.

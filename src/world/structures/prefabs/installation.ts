@@ -154,7 +154,7 @@ export const buildFloodMast: PrefabBuilder = (ctx, p) => {
     const ring = new THREE.TorusGeometry(0.4, 0.02, 3, 8, Math.PI);
     k.mesh(ring, m.get('steel'), 0, 2 + i * 1.2, 0.25, { rx: Math.PI / 2, cast: false });
   }
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), m.lightPool());
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), m.lightPool());
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0, ctx.groundY(0, 0) + 0.07, 0);
   k.root.add(pool);

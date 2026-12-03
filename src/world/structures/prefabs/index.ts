@@ -7,6 +7,7 @@ import { buildHelicopter, buildSubmarine } from './vehicles';
 import { buildAmmoCrates, buildCabin, buildLightTrailer, buildSandbags, buildSnowmobile, buildSupplyTent } from './equipment';
 import { buildApc, buildFloodMast, buildHeadquarters, buildHelipadLarge, buildSatDish, buildSecurityGate, buildTruck, buildVehicleGarage } from './installation';
 import { buildCctvPost, buildGatehouse, buildPatrolBoat, buildPerimeterWall, buildPier, buildPowerHouse, buildRaidingCraft, buildResearchBlock, buildStairs, buildWarehouse } from './facility';
+import { buildBunkerTower, buildEquipmentStore, buildFuelBowser, buildFuelPoint, buildGenset, buildParkingBay, buildPedestrianGate, buildRockOutcrop } from './outpost';
 import type { AssetId } from '../../../assets/manifest';
 
 /** Registry: structure type → procedural builder (+ optional authored asset id). */
@@ -55,4 +56,12 @@ export const PREFAB_REGISTRY: Record<StructureType, { build: PrefabBuilder; asse
   pier: { build: buildPier },
   patrolBoat: { build: buildPatrolBoat },
   raidingCraft: { build: buildRaidingCraft },
+  rockOutcrop: { build: buildRockOutcrop },
+  pedestrianGate: { build: buildPedestrianGate },
+  bunkerTower: { build: buildBunkerTower },
+  fuelPoint: { build: buildFuelPoint },
+  fuelBowser: { build: buildFuelBowser },
+  parkingBay: { build: buildParkingBay },
+  genset: { build: buildGenset },
+  equipmentStore: { build: buildEquipmentStore },
 };

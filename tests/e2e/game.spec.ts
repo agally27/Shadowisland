@@ -15,7 +15,8 @@ test.describe('boot & rendering', () => {
     expect(info.triangles).toBeGreaterThan(50_000);
     const structures = await page.evaluate(() => window.__shadowIsland!.structures());
     expect(structures).toEqual(expect.arrayContaining(['hangar-1', 'control-tower', 'ops-office', 'tower-se', 'hq', 'garage', 'gate-south', 'gate-north',
-      'research-block', 'main-gate', 'sw-gate', 'pt-west', 'power-house', 'insertion-craft', 'cove-stairs']));
+      'research-block', 'main-gate', 'sw-gate', 'pt-west', 'power-house', 'insertion-craft', 'cove-stairs',
+      'ped-gate', 'pt-east', 'fuel-point', 'parking-bays', 'genset', 'equipment-store']));
     expect(await page.evaluate(() => window.__shadowIsland!.assetErrors())).toEqual([]);
     await page.screenshot({ path: 'test-results/menu.png' });
     expect(errors).toEqual([]);
@@ -129,6 +130,30 @@ test.describe('player', () => {
     const p = await player(page);
     expect(p.x).toBeGreaterThan(-66.5); // walked up to the wall
     expect(p.x).toBeLessThan(-63.6); // but not through it
+  });
+
+  test('the south-west gate is passable from the cove path', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    // On the cove path just outside the gate, facing in through it (gate at -21, 489.4).
+    await teleport(page, -27, 495, 48);
+    await page.keyboard.down('ShiftLeft');
+    await holdKey(page, 'KeyW', 150);
+    await page.keyboard.up('ShiftLeft');
+    const p = await player(page);
+    // Distance travelled past the wall line along the inward normal.
+    const inward = (p.x + 21) * 0.71 + (p.z - 489.4) * -0.7;
+    expect(inward).toBeGreaterThan(0.5);
+  });
+
+  test('the pedestrian turnstile beside the main gate is locked', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    await teleport(page, 350, 416.9, 270);
+    await holdKey(page, 'KeyW', 40);
+    const p = await player(page);
+    expect(p.x).toBeLessThan(349.5); // walked up to it
+    expect(p.x).toBeGreaterThan(345.2); // but not through the turnstile
   });
 
   test('the facility is visible above the landing cove', async ({ page }) => {

@@ -211,10 +211,17 @@ export class TerrainHeightSampler {
       H += mask * m.height * (0.45 + 0.6 * ridge) + mask * 5 * crag;
     }
     // Plateau: the facility's broad, gently undulating upper ground.
+    let plateauW = 0;
     if (I.plateau) {
       const p = sdPolygon(x, z, I.plateau.outline) + this.warp.noise(x * 0.01, z * 0.01) * 14;
       const w = smoothstep(-I.plateau.blend, 6, p);
+      plateauW = w;
       if (w > 0) H += (I.plateau.height + n.fbm(x * 0.012, z * 0.012, 2) * 0.8 - H) * w;
+    }
+    // Uneven ground off the plateau: hummocks, dips and wind-cut swales.
+    if (I.undulation) {
+      const u = this.detail.fbm(x * I.undulation.scale + 31, z * I.undulation.scale - 17, 3);
+      H += u * I.undulation.height * (1 - plateauW * 0.85);
     }
     // Gullies: concave cuts from a beach up to the plateau edge.
     let gully = 0;
@@ -223,12 +230,25 @@ export class TerrainHeightSampler {
       const gz = g.to[1] - g.from[1];
       const len2 = gx * gx + gz * gz;
       const u = Math.max(0, Math.min(1, ((x - g.from[0]) * gx + (z - g.from[1]) * gz) / len2));
-      const d = Math.hypot(x - g.from[0] - gx * u, z - g.from[1] - gz * u) + this.warp.noise(x * 0.02, z * 0.02) * 8;
+      // Winding axis: offset sideways along the gully (zero at both ends).
+      const len = Math.sqrt(len2);
+      const wander = (g.meander ?? 0) * Math.sin(u * Math.PI) * Math.sin(u * Math.PI * 3 + 0.6);
+      const ax = g.from[0] + gx * u + (-gz / len) * wander;
+      const az = g.from[1] + gz * u + (gx / len) * wander;
+      const d = Math.hypot(x - ax, z - az) + this.warp.noise(x * 0.02, z * 0.02) * 8;
       const w = 1 - smoothstep(g.width * 0.3, g.width, d);
       if (w <= 0) continue;
       gully = Math.max(gully, w);
       // Floor rises with distance from the axis so the sides read as slopes.
-      const floor = g.fromH + (g.toH - g.fromH) * Math.pow(u, g.ease) + Math.max(0, d - g.width * 0.15) * 0.25;
+      let rise = g.fromH + (g.toH - g.fromH) * Math.pow(u, g.ease);
+      // Stepped benches: short flats between steeper risers (a climb, not a ramp).
+      if (g.terraceStep && g.terrace) {
+        const q = rise / g.terraceStep;
+        const stepped = (Math.floor(q) + smoothstep(0.5, 1, q - Math.floor(q))) * g.terraceStep;
+        const fade = smoothstep(0.08, 0.2, u) * (1 - smoothstep(0.9, 1, u));
+        rise += (stepped - rise) * g.terrace * fade;
+      }
+      const floor = rise + Math.max(0, d - g.width * 0.15) * 0.25;
       H += (Math.min(H, floor) - H) * w;
     }
     // Beaches: the ground ramps up gently from the waterline.
@@ -236,6 +256,13 @@ export class TerrainHeightSampler {
     if (beach.w > 0) {
       const ramp = 0.8 + Math.max(0, sd) * beach.slope + this.detail.fbm(x * 0.05, z * 0.05, 2) * 1.2;
       H += (Math.min(H, ramp) - H) * beach.w;
+    }
+    // Rock outcrops stand proud of gullies and beaches.
+    for (const o of I.outcrops ?? []) {
+      const m = this.outcropMask(o, x, z);
+      if (m <= 0) continue;
+      const crag = this.detail.ridged(x * 0.09 + o.x, z * 0.09 + o.z, 3);
+      H += m * o.height * (0.5 + 0.8 * crag);
     }
     if (detail) H += n.fbm(x * 0.045, z * 0.045, 3) * I.detailHeight;
     // Coast profile: cliffs (narrow band) or beach (wide band) down to the sea.
@@ -253,6 +280,34 @@ export class TerrainHeightSampler {
       if (s > th) h = Math.max(h, -1 + Math.pow((s - th) / (1 - th), 1.5) * I.seaStacks.height * (1 - smoothstep(-140, -40, sd) * 0) * smoothstep(-70, -20, sd));
     }
     return h;
+  }
+
+  /** Smooth 0..1 dome mask of an (optionally elongated, rotated) outcrop. */
+  private outcropMask(o: NonNullable<IslandConfig['outcrops']>[number], x: number, z: number): number {
+    const a = ((o.angle ?? 0) * Math.PI) / 180;
+    const dx = x - o.x;
+    const dz = z - o.z;
+    const lx = (dx * Math.cos(a) - dz * Math.sin(a)) / (o.stretch ?? 1);
+    const lz = dx * Math.sin(a) + dz * Math.cos(a);
+    const d = Math.hypot(lx, lz) / o.radius + this.warp.noise(x * 0.06, z * 0.06) * 0.18;
+    if (d >= 1) return 0;
+    const t = 1 - d;
+    return t * t * (3 - 2 * t);
+  }
+
+  /**
+   * Exposed-rock weight (0..1) from authored outcrops, broken by noise so the
+   * crowns read as fractured rock with snow lying in the hollows.
+   */
+  rockExposure(x: number, z: number): number {
+    let r = 0;
+    for (const o of this.island.outcrops ?? []) {
+      const m = this.outcropMask(o, x, z);
+      if (m <= 0) continue;
+      const broken = this.detail.noise(x * 0.12, z * 0.12) * 0.3;
+      r = Math.max(r, smoothstep(0.12, 0.4, m + broken));
+    }
+    return r;
   }
 
   /** Natural terrain without zone pads or roads. `detail` adds small snow drifts. */

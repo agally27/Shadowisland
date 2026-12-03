@@ -88,10 +88,13 @@ export const buildHelipad: PrefabBuilder = (ctx, p) => {
   k.mesh(disc, k.m.get('helipad'), 0, 0.04, 0, { rx: -Math.PI / 2, cast: false });
   const rim = new THREE.RingGeometry(r, r + 0.6, 48);
   k.mesh(rim, k.m.get('concreteDark'), 0, 0.035, 0, { rx: -Math.PI / 2, cast: false });
-  // Perimeter lights.
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    k.mesh(new THREE.SphereGeometry(0.09, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2), k.m.get('glassLit'), Math.cos(a) * (r + 0.3), 0.04, Math.sin(a) * (r + 0.3), { cast: false });
+  // Perimeter lights: inset fittings with a lit lens (read from the air and the ground).
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const x = Math.cos(a) * (r + 0.3);
+    const z = Math.sin(a) * (r + 0.3);
+    k.cylinder(0.16, 0.12, x, 0, z, k.m.get('metalDark'), { segments: 8, cast: false });
+    k.cylinder(0.11, 0.1, x, 0.1, z, k.m.get('glassLit'), { segments: 8, cast: false });
   }
   return k.result();
 };

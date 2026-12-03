@@ -31,6 +31,8 @@ export const ROADS: readonly RoadConfig[] = [
   {
     // Narrow rocky footpath from the cove up the slope to the south-west gate.
     id: 'cove-path', width: 2.6, kind: 'path', maxGrade: 0.32,
-    points: [[-188, 644], [-176, 624], [-166, 600], [-150, 590], [-134, 574], [-112, 560], [-96, 542], [-78, 528], [-60, 512], [-42, 500], [-28, 492]],
+    points: [[-188, 644], [-176, 624], [-166, 600], [-150, 590], [-134, 574], [-112, 560], [-96, 542], [-78, 528], [-60, 512], [-42, 500], [-28, 492],
+      // Through the gate to meet the south link (so the path grades onto the plateau, no cut at its end).
+      [-21, 489.4], [-14, 484]],
   },
 ];
