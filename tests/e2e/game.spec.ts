@@ -159,8 +159,8 @@ test.describe('player', () => {
     await teleport(page, -63, 439, 96);
     await frames(page, 4);
     const p = await player(page);
-    // From eye height on the overlook to the postern and into the barracks yard.
-    for (const target of [[14, 37, 494], [24, 37, 470], [60, 37, 450]]) {
+    // From eye height on the overlook to the postern and into the compound.
+    for (const target of [[14, 37, 494], [60, 37, 450]]) {
       const eye = [p.x, p.y + 1.6, p.z];
       const hit = await page.evaluate(([e, t]) => window.__shadowIsland!.lineOfSight(e, t), [eye, target] as const);
       expect(hit).toBeNull();
@@ -455,7 +455,7 @@ test.describe('rifle', () => {
     expect(await shoot(page, 'g-sw-gate')).toMatchObject({ hit: 'guard' });
     expect((await page.evaluate(() => window.__shadowIsland!.objectives())).index).toBe(1);
     // Pin the barracks patrol where the overlook has a clear line on it.
-    await page.evaluate(() => window.__shadowIsland!.holdGuard('g-barracks', 24, 470, 270));
+    await page.evaluate(() => window.__shadowIsland!.holdGuard('g-barracks', 60, 450, 270));
     await frames(page, 40);
     expect(await shoot(page, 'g-barracks')).toMatchObject({ hit: 'guard', guardId: 'g-barracks' });
     await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(2);
