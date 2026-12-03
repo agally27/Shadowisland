@@ -11,6 +11,10 @@ export interface CheckpointData {
   inventory: InventoryItem[];
   /** Ids of world interactables already consumed (e.g. picked-up intel). */
   consumed: string[];
+  /** Guards already killed (they stay down on reload). */
+  kills: string[];
+  /** Rifle rounds in the magazine / in reserve. */
+  ammo: [number, number];
 }
 
 /**
@@ -29,6 +33,8 @@ export class CheckpointSystem {
       position: data.position.clone(),
       inventory: data.inventory.map((i) => ({ ...i })),
       consumed: [...data.consumed],
+      kills: [...data.kills],
+      ammo: [data.ammo[0], data.ammo[1]],
     };
     this.events.emit('checkpoint:saved', { id: data.id });
   }

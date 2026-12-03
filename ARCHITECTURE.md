@@ -46,12 +46,13 @@ main.ts ── Game.init()
 ### Per-frame order (`Game.frame`, while playing)
 
 1. Global input: pause, overlays, debug toggles.
-2. Mouse → camera yaw/pitch.
-3. `Player.update` turns input into a move intent, runs Rapier's character controller, emits footstep noise and animates.
+2. Mouse → camera yaw/pitch (scaled by the scope's field of view while scoped).
+3. `Player.update` turns input into a move intent, runs Rapier's character controller, emits footstep noise and animates. Movement is locked while scoped.
 4. `AISystem.update` updates searchlights, cameras, guard perception, the guard FSMs and the alert phase.
 5. `PhysicsWorld.step`, which commits the kinematic bodies and refreshes scene queries.
+5b. Rifle input (scope, zoom, reload, fire) and `SniperRifle.update`: breath, sway and cycle timers, and the flight of in-air rounds, ray-tested in 5 ms steps against `GROUPS.shotQuery` (static and guards).
 6. Interactions, mission checks, sector (doors and pickups).
-7. Third-person camera, with collision against the world.
+7. Third-person camera, with collision against the world, or the scope camera at the operative's eye along the swaying sight line.
 8. World streaming (terrain LOD queue, vegetation cells, ocean, zone tracking).
 9. Atmosphere (sky, shadow frustum follow, snow).
 10. Audio, HUD, render, performance sample.
@@ -151,6 +152,7 @@ Changing any of these reshapes the world with no system changes. For example, mo
   - **Body and kit:** tapered lathe limbs, a parka with a flared hem and collar, a covered helmet, goggles, a chest rig and pouches, knee pads, shaped boots, a patrol pack with a sleeping mat and a slung carbine (operative) or a held rifle (guard).
   - **Rendering:** collapsed into a `SkinnedMesh` per material with rigid weights, about 9 draw calls per soldier.
   - **Animation:** distance-driven walk, run and crouch cycles (no foot sliding), with swing-phase knee flex, ankle roll and toe-off, pelvis bob, sway and twist, counter-rotating shoulders, leaning into turns (from `turnRate`), breathing and weight shift, and head-look (`lookYaw`, toward the camera view for the player and the scan direction for guards).
+  - **Operative (build 0.5):** an original weathered veteran rather than a helmeted soldier. `VeteranHead.ts` sculpts the head from a displaced sphere (brow, sockets, crooked nose, cheekbones, square jaw) and paints a procedural skin map (weathered skin, grey stubble, heavy brows, crow's feet, stitched scars). He wears a watch cap, a scarf, a faded smock and fingerless gloves, and carries a bolt-action scoped rifle slung muzzle-up. The animator's `veteran` profile gives him a rounded posture, deeper breathing, a free arm swing, a shortened right stride with a hitch, and idle weight shifts and glances.
   - **Replacement:** an authored rigged GLB implements the same `CharacterAnimator` interface with an `AnimationMixer`.
 - Natural rotation: `PLAYER_CONFIG.maxTurnRate` caps body turn speed. While running with an idle mouse, the camera eases in behind the operative (`CAMERA_CONFIG.autoFollow*`).
 
@@ -174,8 +176,9 @@ Changing any of these reshapes the world with no system changes. For example, mo
 - `InteractionSystem`: register `Interactable`s; it picks the best target by range and facing, publishes the prompt and triggers it on E.
 - `DoorController`: hinged door animation that swaps its collider in and out, and refuses to close on an occupant.
 - `Inventory`: item list with change events.
-- `MissionSystem`: ordered objective definitions (`reach` an area, `collect` an item, `interact` with a target), data-driven from `missions/*.ts`. Each completed objective requests a checkpoint.
-- `CheckpointSystem`: in-memory snapshot of player transform, objective index, inventory and consumed pickups. Restore resets the AI.
+- `SniperRifle`: scope state, zoom levels, sway, breath hold and recoil, magazine and reload, and simulated rounds (gravity, crosswind from the atmosphere's wind vector, flight time). A hit on a guard's capsule calls `Guard.kill`, which plays the fall and disables the collider, and emits `guard:killed`; a miss emits `noise` at the impact. `AISystem` skips dead guards and has living guards spot bodies (range, cone and line of sight), which emits `guard:bodyFound` and raises the alarm.
+- `MissionSystem`: ordered objective definitions (`reach` an area, `collect` an item, `interact` with a target, `eliminate` a set of guards), data-driven from `missions/*.ts`. Each completed objective requests a checkpoint.
+- `CheckpointSystem`: in-memory snapshot of player transform, objective index, inventory, consumed pickups, kills (bodies are laid back down on reload) and ammunition. Restore resets the AI.
 - `HeliportSector`: instantiates guards, searchlights, cameras, doors and the intel pickup from layout config.
 
 ### UI (`src/ui`)

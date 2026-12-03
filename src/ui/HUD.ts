@@ -2,6 +2,7 @@ import type { EventBus } from '../core/EventBus';
 import type { AlertPhase, GameEvents } from '../core/GameEvents';
 import { el, show } from './dom';
 import { controlsTable } from './ControlsGuide';
+import { ScopeOverlay } from './ScopeOverlay';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
@@ -24,12 +25,18 @@ export class HUD {
   private readonly zoneTitle: HTMLDivElement;
   private readonly boundary: HTMLDivElement;
   private readonly lockHint: HTMLDivElement;
+  readonly scope: ScopeOverlay;
+  private readonly ammo: HTMLDivElement;
+  private readonly hitMarker: HTMLDivElement;
+  private hitTimer = 0;
   private zoneTimer = 0;
   private noise = 0;
 
   constructor(parent: HTMLElement, events: EventBus<GameEvents>) {
     this.root = el('div', 'hud hidden', undefined, parent);
     this.root.setAttribute('data-testid', 'hud');
+    this.scope = new ScopeOverlay(this.root);
+    this.hitMarker = el('div', 'hit-marker', '', this.root);
     const obj = el('div', 'objectives', undefined, this.root);
     this.missionName = el('div', 'mission', '', obj);
     this.objectiveList = el('ul', '', undefined, obj);
@@ -49,6 +56,8 @@ export class HUD {
     detect.title = 'Detection';
     this.detectBar = el('div', '', undefined, detect);
     this.stance = el('div', 'stance', 'Standing', status);
+    this.ammo = el('div', 'ammo', 'Rifle 5 / 10', status);
+    this.ammo.setAttribute('data-testid', 'ammo');
     const noise = el('div', 'noise', undefined, status);
     this.noiseBar = el('div', '', undefined, noise);
     this.guide = el('div', 'guide', undefined, this.root);
@@ -72,6 +81,15 @@ export class HUD {
     events.on('noise', ({ radius, source }) => {
       if (source === 'footstep' || source === 'landing') this.noise = Math.max(this.noise, radius);
     });
+    events.on('rifle:fired', ({ ammo, reserve }) => {
+      this.ammo.textContent = `Rifle ${ammo} / ${reserve}`;
+    });
+    events.on('guard:killed', ({ headshot, distance }) => {
+      this.hitMarker.innerHTML = `${headshot ? 'Head shot' : 'Target down'}<small>${Math.round(distance)} m</small>`;
+      this.hitMarker.classList.add('visible');
+      this.hitTimer = 1.8;
+    });
+    events.on('guard:bodyFound', () => this.toast('A body has been found. The garrison is searching.', 'warning'));
     events.on('zone:entered', ({ name }) => this.showZoneTitle(name));
   }
 
@@ -111,6 +129,12 @@ export class HUD {
     this.zoneTimer = 4;
   }
 
+  /** Scope mode: hides the hip crosshair and the clutter around the eyepiece. */
+  setScoped(on: boolean): void {
+    this.scope.show(on);
+    this.root.classList.toggle('scoped', on);
+  }
+
   /** Per-frame status update. Heading is a compass bearing in degrees. */
   update(
     dt: number,
@@ -136,6 +160,10 @@ export class HUD {
     this.compass.innerHTML = `${COMPASS[Math.round(h / 45) % 8]}<small>${Math.round(h).toString().padStart(3, '0')}°</small>`;
     show(this.boundary, status.nearBoundary);
     show(this.lockHint, !status.pointerLocked);
+    if (this.hitTimer > 0) {
+      this.hitTimer -= dt;
+      if (this.hitTimer <= 0) this.hitMarker.classList.remove('visible');
+    }
     if (this.zoneTimer > 0) {
       this.zoneTimer -= dt;
       if (this.zoneTimer <= 0) this.zoneTitle.classList.remove('visible');

@@ -1,4 +1,21 @@
 import type { StructurePlacement, CameraPlacement, SearchlightPlacement } from './heliportLayout';
+import { ROADS } from './roads';
+
+/** Distance (m) from a point to the nearest road / path centreline, minus half its width. */
+function clearanceToRoads(x: number, z: number): number {
+  let best = Infinity;
+  for (const r of ROADS) {
+    for (let i = 0; i < r.points.length - 1; i++) {
+      const [ax, az] = r.points[i]!;
+      const [bx, bz] = r.points[i + 1]!;
+      const dx = bx - ax;
+      const dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)) - r.width / 2);
+    }
+  }
+  return best;
+}
 
 /**
  * Blacksite facility layout outside the inner heliport compound.
@@ -9,17 +26,29 @@ import type { StructurePlacement, CameraPlacement, SearchlightPlacement } from '
 
 /** Outer perimeter (concrete wall line), following the plateau edge. */
 export const PERIMETER: ReadonlyArray<readonly [number, number]> = [
-  [-60, 215], [-48, 150], [40, 112], [120, 98], [210, 108], [292, 132], [332, 200], [346, 290], [350, 380],
-  [342, 432], [300, 505], [200, 545], [90, 548], [10, 522], [-30, 480], [-58, 400], [-66, 300],
+  [-14, 200], [0, 150], [40, 112], [120, 98], [210, 108], [292, 132], [332, 200], [346, 290], [350, 380],
+  [342, 432], [300, 505], [200, 545], [90, 548], [20, 522], [-4, 486], [-12, 400], [-14, 300],
 ];
 
 /** Gate openings on the perimeter: centre and clear width (m). */
 export const PERIMETER_GATES = [
   { id: 'main-gate', x: 346.6, z: 402, width: 12 },
-  { id: 'sw-gate', x: -21, z: 489.4, width: 6 },
+  { id: 'sw-gate', x: 8, z: 504, width: 6 },
   // Personnel turnstile beside the vehicle gate.
   { id: 'ped-gate', x: 344.46, z: 416, width: 3 },
 ] as const;
+
+/**
+ * The overlook: a rock shelf on the ridge's east edge with a clear line over
+ * the wall into the compound (the sniper position). Facing is compass degrees.
+ */
+export const OVERLOOK = { x: -63, z: 439, facing: 96, radius: 8 } as const;
+
+/** Treeless ground on the escarpment below the overlook, so the view into the base stays open. */
+export const SIGHTLINE_CLEARINGS: ReadonlyArray<{ x: number; z: number; r: number }> = [
+  { x: -68, z: 440, r: 16 }, { x: -50, z: 430, r: 24 }, { x: -40, z: 395, r: 30 }, { x: -40, z: 470, r: 28 },
+  { x: -30, z: 350, r: 30 }, { x: -46, z: 505, r: 18 },
+];
 
 /** Outer fence line: perimeter offset outward (metres). */
 export const OUTER_FENCE_OFFSET = 8;
@@ -31,10 +60,10 @@ export const PERIMETER_TOWERS: ReadonlyArray<{ id: string; x: number; z: number;
   { id: 'pt-east', x: 346, z: 290, kind: 'bunkerTower' },
   { id: 'pt-south-east', x: 300, z: 505 },
   { id: 'pt-south', x: 90, z: 548, kind: 'bunkerTower' },
-  { id: 'pt-west', x: -58, z: 400 },
+  { id: 'pt-west', x: -12, z: 400 },
   // Overlooks the cove gully: the first thing the operative sees from the beach.
-  { id: 'pt-south-west', x: -30, z: 480 },
-  { id: 'pt-north-west', x: -48, z: 150 },
+  { id: 'pt-south-west', x: -4, z: 486 },
+  { id: 'pt-north-west', x: 0, z: 150 },
 ];
 
 /** Polygon centroid (for facing towers / cameras outward). */
@@ -131,7 +160,7 @@ export const ISLAND_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'cctvPost', x: 352, z: 421, rotation: 82 },
   { type: 'cctvPost', x: 353, z: 386, rotation: 82 },
   // Rotation aligns the gate's local X with the wall line (structure yaw is applied as -deg).
-  { id: 'sw-gate', type: 'securityGate', x: -21, z: 489.4, rotation: 226, params: { width: 6 } },
+  { id: 'sw-gate', type: 'securityGate', x: 8, z: 504, rotation: 236.3, params: { width: 6 } },
   // Logistics: warehouses and vehicle sheds along the service road.
   { id: 'warehouse-a', type: 'warehouse', x: 300, z: 250, rotation: 0, params: { width: 48, depth: 24 } },
   { id: 'warehouse-b', type: 'warehouse', x: 284, z: 182, rotation: 20, params: { width: 40, depth: 22 } },
@@ -140,25 +169,26 @@ export const ISLAND_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'truck', x: 318, z: 288, rotation: 0, params: { variant: 0, paint: 0 } },
   { type: 'apc', x: 318, z: 362, rotation: 180 },
   // Utilities: power house with stacks; fuel bowser.
-  { id: 'power-house', type: 'powerHouse', x: -18, z: 262, rotation: 90 },
+  { id: 'power-house', type: 'powerHouse', x: 30, z: 258, rotation: 90 },
   { type: 'fuelTank', x: 6, z: 300, params: { radius: 4, height: 6 } },
   { type: 'fuelTank', x: 6, z: 314, params: { radius: 4, height: 6 } },
-  // Exposed rock breaking through the snow on the climb from the landing cove.
+  // Broken rock on the walls of the two gorges and the cliff above the ledge path,
+  // and low boulders on the overlook shelf (cover for the sniper position).
   ...([
-    [-222, 626, 4.5, 4], [-124, 630, 3.5, 3], [-168, 588, 4.5, 4], [-94, 600, 4, 4], [-140, 556, 5, 4],
-    [-66, 572, 4, 3], [-110, 528, 4.5, 4], [-250, 580, 6, 5], [-60, 640, 5, 4], [-88, 508, 3, 3],
-    [-204, 664, 1.6, 3], [-150, 648, 2.2, 3], [-116, 600, 1.4, 2], [-70, 549, 1.8, 3],
-    // Boulders along the gully sides (clear of the walking line).
-    [-150, 618, 2, 3], [-118, 572, 2.4, 3], [-100, 590, 1.6, 2], [-130, 548, 1.8, 3], [-84, 556, 2.2, 3], [-96, 522, 1.6, 2],
-  ] as const).map(([x, z, size, count]): StructurePlacement => ({ type: 'rockOutcrop', x, z, params: { size, count } })),
-  // Concrete stair flight on the steepest stretch of the cove path.
-  { id: 'cove-stairs', type: 'stairs', x: -64, z: 515, params: { toX: -37, toZ: 497, width: 2.4 } },
+    // Gorge A walls (9 m either side of the walking line) and the cliff above the ledge.
+    [-108.8, 686.6, 2.6, 3], [-123.2, 697.4, 2.4, 3], [-121.6, 668.9, 2.6, 4], [-136.4, 679.1, 2.6, 3],
+    [-136.3, 650.1, 2.4, 3], [-149.8, 661.9, 2.6, 3], [-174, 616.3, 2.6, 4], [-194, 598.3, 2.6, 3], [-182, 642, 2.2, 3],
+    [-190, 579, 2.6, 3], [-212, 564, 3, 4], [-174, 557, 2.8, 3], [-197, 542, 3.2, 4], [-160, 532, 2.4, 3],
+    [-64, 446, 1.1, 3], [-75, 433, 1.4, 2],
+  ] as const)
+    // A cluster spreads ~1.7× its size: never let one encroach on the walking line.
+    .filter(([x, z, size]) => clearanceToRoads(x, z) > size * 1.9 + 1)
+    .map(([x, z, size, count]): StructurePlacement => ({ type: 'rockOutcrop', x, z, params: { size, count } })),
   // Perimeter floodlights and CCTV posts.
   { type: 'floodMast', x: 330, z: 398 },
-  { type: 'floodMast', x: 4, z: 470 },
-  { type: 'floodMast', x: -8, z: 478 },
+  { type: 'floodMast', x: 26, z: 494 },
   { type: 'floodMast', x: 200, z: 130 },
-  ...[[166, 106], [339, 245], [246, 520], [-62, 350], [330, 466], [-40, 180]].map(([x, z]): StructurePlacement => ({
+  ...[[166, 106], [339, 245], [246, 520], [-4, 350], [330, 466], [-6, 200]].map(([x, z]): StructurePlacement => ({
     type: 'cctvPost', x: x!, z: z!, rotation: outwardHeading(x!, z!),
   })),
 ];
@@ -195,7 +225,7 @@ export const DOCK_STRUCTURES: readonly StructurePlacement[] = [
 
 /** Landing cove (zone 'landing-cove'): the insertion point. */
 export const COVE_STRUCTURES: readonly StructurePlacement[] = [
-  { id: 'insertion-craft', type: 'raidingCraft', x: -4, z: 16, rotation: 40 },
+  { id: 'insertion-craft', type: 'raidingCraft', x: -2, z: 12, rotation: 150 },
 ];
 
 /** Extra searchlights on perimeter towers (mounted via tower ids). */
@@ -209,7 +239,7 @@ export const PERIMETER_SEARCHLIGHTS: readonly SearchlightPlacement[] = [
 
 /** Perimeter CCTV (heliport-zone-local coordinates, as cameras expect). */
 export const PERIMETER_CAMERAS: readonly CameraPlacement[] = [
-  [166, 106], [339, 245], [246, 520], [-62, 350], [330, 466], [-40, 180],
+  [166, 106], [339, 245], [246, 520], [-4, 350], [330, 466], [-6, 200],
 ].map(([x, z], i) => ({
   id: `cam-perimeter-${i}`,
   x: x! - 120,

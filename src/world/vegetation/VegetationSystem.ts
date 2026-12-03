@@ -179,12 +179,16 @@ export class VegetationSystem {
         const z = oz + gz + rng.range(-0.45, 0.45) * TREE_SPACING;
         const forest = smoothstep(-0.32, 0.22, this.sampler.variation(x, z, 0.0055));
         const roll = rng.next();
-        if (roll > (forest * 0.8 + 0.03) * this.density) continue;
+        const boost = this.sampler.forestAt(x, z);
+        // Dense stands: in configured forests the noise mask matters much less.
+        const cover = boost > 1.05 ? Math.max(forest, 0.55) : forest;
+        if (roll > (cover * 0.8 + 0.03) * this.density * boost) continue;
         const s = this.sampler.sample(x, z);
         if (s.h < 2.5 || s.h > 215 || s.roadW > 0.02 || s.padW > 0.08) continue;
         if (this.exclusion(x, z)) continue;
         const nrm = this.sampler.normalAt(x, z, 1.5);
-        if (nrm.y < 0.82) continue;
+        // Spruce cling to steeper ground inside the dense forests.
+        if (nrm.y < (boost > 1.05 ? 0.76 : 0.82)) continue;
         const height = rng.range(7, 17) * (0.75 + forest * 0.35);
         const width = height * rng.range(0.85, 1.15);
         q.setFromAxisAngle(up, rng.next() * Math.PI * 2);
@@ -212,6 +216,8 @@ export class VegetationSystem {
       const s = this.sampler.sample(x, z);
       if (s.h < 1 || s.roadW > 0.02 || s.padW > 0.3 || this.rockExclusion(x, z)) continue;
       const size = 0.5 + Math.pow(rng.next(), 2.5) * 3.2;
+      // Keep boulders (and their colliders) off footpaths and roads.
+      if (s.roadDist < s.roadHalfWidth + size * 1.2 + 0.6) continue;
       q.setFromEuler(new THREE.Euler(rng.range(-0.2, 0.2), rng.next() * Math.PI * 2, rng.range(-0.2, 0.2)));
       rocks.push(new THREE.Matrix4().compose(new THREE.Vector3(x, s.h - size * 0.2, z), q, new THREE.Vector3(size, size, size)));
       if (size > 1.1 && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) {
@@ -240,7 +246,10 @@ export class VegetationSystem {
         const size = rng.range(1.6, 6.5) * (i === 0 ? 1 : 0.55) * (s.h > 110 ? 1.4 : 1);
         const px = x + rng.range(-1, 1) * size * i;
         const pz = z + rng.range(-1, 1) * size * i;
-        const py = this.sampler.heightAt(px, pz);
+        const ps = this.sampler.sample(px, pz);
+        // Every member of the cluster stays clear of paths, not just its centre.
+        if (ps.roadW > 0.02 || ps.roadDist < ps.roadHalfWidth + size * 0.9 + 0.6) continue;
+        const py = ps.h;
         q.setFromEuler(new THREE.Euler(rng.range(-0.15, 0.15), rng.next() * Math.PI * 2, rng.range(-0.15, 0.15)));
         crags.push(new THREE.Matrix4().compose(new THREE.Vector3(px, py - size * 0.35, pz), q, new THREE.Vector3(size * rng.range(0.9, 1.5), size, size * rng.range(0.8, 1.2))));
         if (size > 1.2) {

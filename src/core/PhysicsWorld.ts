@@ -16,6 +16,8 @@ export const GROUPS = {
   staticQuery: interactionGroups(0xffff, COLLISION_GROUPS.STATIC),
   /** AI line-of-sight rays: static geometry plus vision occluders. */
   visionQuery: interactionGroups(0xffff, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.OCCLUDER),
+  /** Rifle rounds: static geometry and guards (not the player, not foliage sensors). */
+  shotQuery: interactionGroups(0xffff, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.GUARD),
   /** Occluder colliders: sensors (no physical response); the filter must accept rays. */
   occluder: interactionGroups(COLLISION_GROUPS.OCCLUDER, 0xffff),
 } as const;

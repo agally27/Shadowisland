@@ -19,6 +19,13 @@ export class InputManager {
   private mouseDY = 0;
   private dragging = false;
   private enabled = true;
+  private wheel = 0;
+  /**
+   * Mouse buttons act as keys ('Mouse0' left, 'Mouse2' right) only while the
+   * pointer is locked, so the click that captures the mouse never fires.
+   * Tests and touch builds set this to accept them unlocked.
+   */
+  mouseButtonsUnlocked = false;
   private readonly lockListeners = new Set<(locked: boolean) => void>();
 
   constructor(private readonly element: HTMLElement) {
@@ -30,6 +37,14 @@ export class InputManager {
     window.addEventListener('mousemove', this.onMouseMove);
     document.addEventListener('pointerlockchange', this.onLockChange);
     element.addEventListener('contextmenu', (e) => e.preventDefault());
+    element.addEventListener('wheel', this.onWheel, { passive: true });
+  }
+
+  /** Wheel steps since the last call (+ = scroll down / away). */
+  consumeWheel(): number {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
   }
 
   setBindings(bindings: InputBindings): void {
@@ -153,11 +168,23 @@ export class InputManager {
   };
 
   private readonly onMouseDown = (e: MouseEvent): void => {
+    if (this.enabled && (this.pointerLocked || this.mouseButtonsUnlocked)) {
+      const code = `Mouse${e.button}`;
+      this.pressed.add(code);
+      this.down.add(code);
+      if (this.pointerLocked) return;
+    }
     if (!this.pointerLocked && e.button !== 1) this.dragging = true;
   };
 
-  private readonly onMouseUp = (): void => {
+  private readonly onMouseUp = (e: MouseEvent): void => {
+    this.down.delete(`Mouse${e.button}`);
     this.dragging = false;
+  };
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    if (!this.enabled) return;
+    this.wheel += Math.sign(e.deltaY);
   };
 
   private readonly onMouseMove = (e: MouseEvent): void => {

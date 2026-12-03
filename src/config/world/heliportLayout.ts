@@ -271,10 +271,12 @@ export const HELIPORT_GUARDS: readonly GuardPlacement[] = [
   },
   // Main gate sentry (inside the gatehouse, watching the service road).
   { id: 'g-main-gate', mode: 'stationary', route: [{ x: 214, z: 26 }], facing: 82, perception: { range: 30, fovDeg: 90 } },
+  // South-west gate sentry: posted inside the postern, watching the ridge path.
+  { id: 'g-sw-gate', mode: 'stationary', route: [{ x: -106, z: 114 }], facing: 250, perception: { range: 34, fovDeg: 100 } },
   // West wall patrol: walks the inside of the wall above the cove approach.
   {
     id: 'g-west-wall', mode: 'pingpong', walkSpeed: 1.3, pauseChance: 0.6,
-    route: [{ x: -150, z: -40, wait: 4 }, { x: -158, z: 40 }, { x: -136, z: 96, wait: 5 }],
+    route: [{ x: -126, z: -40, wait: 4 }, { x: -128, z: 20 }, { x: -122, z: 92, wait: 5 }],
   },
 ];
 
@@ -293,4 +295,4 @@ export const HELIPORT_CAMERAS: readonly CameraPlacement[] = [
  * on the shingle of the landing cove beside the beached insertion craft, with
  * the walled facility on the plateau above to the north-east.
  */
-export const HELIPORT_SPAWN = { x: -298, z: 262, facing: 42 } as const;
+export const HELIPORT_SPAWN = { x: -218, z: 334, facing: 323 } as const;

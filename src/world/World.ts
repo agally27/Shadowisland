@@ -3,7 +3,7 @@ import { COLLISION_STREAMING, ISLAND_CONFIG } from '../config/world/island';
 import { ZONES, getZone, type ZoneConfig } from '../config/world/zones';
 import { ROADS } from '../config/world/roads';
 import { HELIPORT_GUARDS, HELIPORT_STRUCTURES, type StructurePlacement } from '../config/world/heliportLayout';
-import { COMMS_STRUCTURES, COVE_STRUCTURES, DOCK_STRUCTURES, ISLAND_STRUCTURES, OUTER_FENCE, RESEARCH_STRUCTURES } from '../config/world/facilityLayout';
+import { SIGHTLINE_CLEARINGS, COMMS_STRUCTURES, COVE_STRUCTURES, ISLAND_STRUCTURES, OUTER_FENCE, RESEARCH_STRUCTURES } from '../config/world/facilityLayout';
 import { sdPolygon } from '../utils/math';
 
 /** True within the central band of a configured beach-to-plateau gully. */
@@ -95,7 +95,7 @@ export class World {
   private readonly clearings: Array<{ x: number; z: number; r: number }> = [];
 
   constructor(private readonly deps: WorldDeps, clearings: Array<{ x: number; z: number; r: number }> = []) {
-    this.clearings = clearings;
+    this.clearings = [...clearings, ...SIGHTLINE_CLEARINGS];
     this.group.name = 'world';
     deps.scene.add(this.group);
     this.sampler = new TerrainHeightSampler(ISLAND_CONFIG, ZONES, ROADS);
@@ -129,7 +129,6 @@ export class World {
     add('island', ISLAND_STRUCTURES, playableBuilder);
     add('research', RESEARCH_STRUCTURES, playableBuilder);
     add('comms', COMMS_STRUCTURES, playableBuilder);
-    add('service-dock', DOCK_STRUCTURES, playableBuilder);
     add('landing-cove', COVE_STRUCTURES, playableBuilder);
   }
 

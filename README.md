@@ -2,6 +2,14 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
+> **Build 0.5 (the final mission).** A smaller, harder island built around one route, and a sniper rifle:
+> - **Island:** a ~650 m sheer-sided rock. The walled base sits on a high plateau ringed by sea cliffs. The only way up is from a tiny shingle cove in the south-west: a narrow stepped gorge, a ledge path along the cliff face, and a second gorge out into dense spruce forest on Spruce Ridge, west of the base.
+> - **Overlook and rifle:** from a rock shelf at the ridge's east edge (about 15–20 m above the compound) a bolt-action, suppressed rifle reaches the south-west postern and the barracks yard. It has a variable-power scope (about 5×, 10× and 17×) with a mil-dot reticle scaled to the true field of view, plus range, wind, ammunition and breath read-outs. Rounds are simulated (830 m/s, gravity, crosswind drift, travel time) and hit-tested against the world. Hold Shift to steady your breath for about 5 s, after which you shake. The magazine holds 5 rounds, with 10 in reserve, and the bolt cycles between shots.
+> - **Takedowns:** a hit kills the guard, who crumples away from the shot. A miss strikes the ground or a wall and makes noise there, and the body falling makes a little more. A living guard who sees a body raises the alarm around it. Kills and ammunition persist through checkpoints.
+> - **Mission:** reach the overlook → eliminate the postern sentry and the barracks patrol → enter through the postern → take the flight manifest → move north.
+> - **The operative:** no longer a helmeted, goggled soldier. He is an original weathered veteran with a sculpted face, grey stubble, old scars (a stitched slash from the right brow down the cheek, a split lip, shrapnel pocks), a watch cap, a wool scarf and a faded smock. The rifle is slung on his shoulder, his arms swing free, and he walks with a slight hitch from an old leg wound. Standing still, he shifts his weight and glances around.
+> - **Atmosphere:** the default is now a driving **Blizzard** at dusk, with a dense close-in snow layer and the base's lights glowing through it.
+>
 > **Build 0.4.1 (footage review and environment refinement).**
 > - **The climb inland:** the cove gully now rises in stepped benches along a winding line, between knolls of exposed rock and boulder clusters, over uneven ground rather than a smooth snow ramp.
 > - **Perimeter:** a locked pedestrian turnstile beside the main gate, cast-concrete towers alternating with the steel lattice towers, and a barrier chicane, sandbagged post and CCTV on the gate approach.
@@ -64,12 +72,17 @@ Open the URL and click **Begin Infiltration**. The mouse is captured (pointer lo
 | Esc or P | Pause |
 | H | Toggle the on-screen control guide |
 | ` (backquote) or F2 | Performance overlay |
+| Right mouse or Q | Rifle scope (toggle) |
+| Left mouse or F | Fire (while scoped) |
+| Mouse wheel or Z | Scope magnification |
+| Shift (scoped) | Hold breath (steadies the sight) |
+| R | Reload |
 | F4 | Debug: show guard vision cones |
 
 **Phones and tablets.** Touch devices get on-screen controls automatically:
 - **Move:** drag anywhere on the left side; a stick appears under your thumb.
 - **Look:** drag on the right side.
-- **Buttons:** **Run** and **Crouch** are toggles; **Jump**, **Use** (interact) and **II** (pause) are taps.
+- **Buttons:** **Run** and **Crouch** are toggles; **Jump**, **Use** (interact) and **II** (pause) are taps. **Scope**, **Zoom**, **Reload** and **Fire** drive the rifle; while scoped, **Run** holds your breath.
 
 Landscape works best. Phones and tablets default to **Low** quality, which has no shadow pass. Add `?touch=1` to the URL to force the touch controls on any device.
 

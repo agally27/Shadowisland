@@ -46,6 +46,20 @@ export interface ShadowIslandDebugApi {
   searchlights(): Array<{ id: string; lamp: number[]; dir: number[]; tracking: boolean }>;
   /** Fix the camera at a world pose looking at a target (null restores the follow camera). */
   viewFrom(position: number[] | null, target?: number[]): void;
+  /** Jump the mission to an objective index (tests). */
+  setObjective(index: number): void;
+  /** Rifle state. */
+  rifle(): { scoped: boolean; fov: number; ammo: number; reserve: number; cycle: number; reloading: boolean; shots: number };
+  /** Enter / leave the scope (optionally at a zoom level index). */
+  scope(on: boolean, zoom?: number): void;
+  /** Point the sight line exactly at a world point (from the current eye). */
+  aimAt(x: number, y: number, z: number): void;
+  /** Remove sway / recoil (deterministic tests). */
+  setRifleSteady(on: boolean): void;
+  /** Result of the last round that landed. */
+  lastShot(): { hit: string; guardId?: string; headshot?: boolean; distance: number } | null;
+  /** Guard world positions including whether they are dead / found. */
+  guardBodies(): Array<{ id: string; dead: boolean; found: boolean; x: number; y: number; z: number }>;
 }
 
 declare global {
@@ -167,6 +181,35 @@ export function installDebugApi(game: Game): void {
       (stats as Record<string, unknown>)['batchingDetail'] = game.world.batchingStats;
       return stats;
     },
+    setObjective: (index) => game.mission.setProgress(index),
+    rifle: () => ({
+      scoped: game.rifle.scoped, fov: game.rifle.fov, ammo: game.rifle.ammo, reserve: game.rifle.reserve,
+      cycle: game.rifle.cycle, reloading: game.rifle.reloading > 0, shots: game.rifle.shotsFired,
+    }),
+    scope: (on, zoom) => {
+      if (on !== game.rifle.scoped) {
+        game.rifle.setScoped(on);
+        game.player.visual.root.visible = !on;
+        game.ui.hud.setScoped(on);
+      }
+      if (zoom !== undefined) game.rifle.zoomIndex = zoom;
+    },
+    aimAt: (x, y, z) => {
+      const eye = game.rifleEye(new THREE.Vector3());
+      const d = new THREE.Vector3(x, y, z).sub(eye);
+      game.tpCamera.yaw = Math.atan2(-d.x, -d.z);
+      game.tpCamera.pitch = Math.asin(d.y / d.length());
+    },
+    setRifleSteady: (on) => {
+      game.rifle.steady = on;
+    },
+    lastShot: () => {
+      const r = game.rifle.lastShot;
+      return r ? { hit: r.hit, guardId: r.guardId, headshot: r.headshot, distance: r.distance } : null;
+    },
+    guardBodies: () => game.ai.guards.map((g) => ({
+      id: g.id, dead: g.dead, found: g.bodyFound, x: g.position.x, y: g.position.y, z: g.position.z,
+    })),
   };
   window.__shadowIsland = api;
 }

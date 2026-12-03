@@ -46,6 +46,7 @@ export class Snowfall {
         uFogColor: { value: new THREE.Color() },
         uFogDensity: { value: 0.002 },
         uSize: { value: sizeScale },
+        uBoost: { value: 1 },
       },
       vertexShader: /* glsl */ `
         attribute vec4 aSeed;
@@ -57,6 +58,7 @@ export class Snowfall {
         uniform float uIntensity;
         uniform float uPixelRatio;
         uniform float uSize;
+        uniform float uBoost;
         varying float vAlpha;
         varying float vDepth;
         void main() {
@@ -71,7 +73,7 @@ export class Snowfall {
           p = mod(p - origin, uBox) + origin;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          float size = (0.045 + aSeed.z * 0.05) * uSize * uPixelRatio * 600.0;
+          float size = (0.045 + aSeed.z * 0.05) * uSize * uBoost * uPixelRatio * 600.0;
           gl_PointSize = clamp(size / -mv.z, 1.0, 22.0 * uPixelRatio);
           // Fade at the edges of the box and by the active intensity fraction.
           vec3 rel = abs(p - uCamera) / (uBox * 0.5);
@@ -112,7 +114,10 @@ export class Snowfall {
   /** intensity: fraction of flakes visible (can exceed 1 → all visible, faster fall). */
   configure(opts: { intensity: number; fall: number; windX: number; windZ: number; color: THREE.Color; pixelRatio: number }): void {
     const u = this.material.uniforms;
-    u['uIntensity']!.value = Math.min(1, opts.intensity);
+    u['uIntensity']!.value = THREE.MathUtils.clamp(opts.intensity, 0, 1);
+    // Beyond full density, heavier weather means bigger, wetter, clumped flakes.
+    u['uBoost']!.value = 1 + Math.max(0, opts.intensity - 1) * 0.3;
+    this.points.visible = opts.intensity > 0.01;
     u['uFall']!.value = opts.fall;
     (u['uWind']!.value as THREE.Vector2).set(opts.windX, opts.windZ);
     (u['uColor']!.value as THREE.Color).copy(opts.color);

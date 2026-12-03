@@ -15,7 +15,11 @@ export type GameAction =
   | 'pause'
   | 'togglePerf'
   | 'toggleControls'
-  | 'toggleDebug';
+  | 'toggleDebug'
+  | 'aim'
+  | 'fire'
+  | 'reload'
+  | 'zoom';
 
 export type InputBindings = Record<GameAction, readonly string[]>;
 
@@ -35,6 +39,11 @@ export const DEFAULT_BINDINGS: InputBindings = {
   togglePerf: ['F2', 'Backquote'],
   toggleControls: ['KeyH'],
   toggleDebug: ['F4'],
+  // Sniper rifle. Mouse buttons arrive as 'Mouse0' / 'Mouse2' while the pointer is locked.
+  aim: ['Mouse2', 'KeyQ', 'TouchAim'],
+  fire: ['Mouse0', 'KeyF', 'TouchFire'],
+  reload: ['KeyR', 'TouchReload'],
+  zoom: ['KeyZ', 'TouchZoom'],
 };
 
 /** Keys whose browser default action must be suppressed while playing. */
@@ -50,6 +59,11 @@ export const CONTROL_GUIDE: ReadonlyArray<{ keys: string; label: string }> = [
   { keys: 'Ctrl / C', label: 'Crouch (quiet)' },
   { keys: 'Space', label: 'Jump' },
   { keys: 'E', label: 'Interact' },
+  { keys: 'RMB / Q', label: 'Rifle scope' },
+  { keys: 'LMB / F', label: 'Fire (scoped)' },
+  { keys: 'Wheel / Z', label: 'Scope zoom' },
+  { keys: 'Shift (scoped)', label: 'Hold breath' },
+  { keys: 'R', label: 'Reload' },
   { keys: 'Esc', label: 'Pause' },
   { keys: 'H', label: 'Toggle this guide' },
   { keys: '` / F2', label: 'Performance overlay' },

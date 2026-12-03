@@ -107,6 +107,8 @@ export const AI_CONFIG = {
   searchTime: 14,
   captureDistance: 1.7,
   alertBroadcastRadius: 90,
+  /** Spotting a fallen colleague: sight range (m), cone (deg) and alarm radius (m). */
+  bodyDiscovery: { range: 24, fovDeg: 120, alarmRadius: 70 },
 } as const;
 
 export const INTERACTION_CONFIG = {

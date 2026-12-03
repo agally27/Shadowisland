@@ -189,9 +189,13 @@ export interface WeatherPreset {
 export const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
   clear: { label: 'Light Flurries', snowIntensity: 0.25, fallSpeed: 0.9, windStrength: 0.25, fogMultiplier: 0.65, visibility: 1 },
   snow: { label: 'Snowfall', snowIntensity: 1, fallSpeed: 1.2, windStrength: 0.55, fogMultiplier: 1, visibility: 0.85 },
-  /** Default: heavy, wind-driven snowfall that still leaves the facility readable. */
   gale: { label: 'Wind-driven Snow', snowIntensity: 1.5, fallSpeed: 1.7, windStrength: 1.15, fogMultiplier: 1.35, visibility: 0.72 },
-  blizzard: { label: 'Blizzard', snowIntensity: 1.8, fallSpeed: 2.4, windStrength: 1.5, fogMultiplier: 2.4, visibility: 0.55 },
+  /**
+   * Default: a driving blizzard. Dense, fast, sideways snow and a hard wind,
+   * but the fog is held back enough that the compound's lights still read
+   * from the ridge overlook (~100–150 m).
+   */
+  blizzard: { label: 'Blizzard', snowIntensity: 2.3, fallSpeed: 2.6, windStrength: 1.7, fogMultiplier: 1.75, visibility: 0.6 },
 };
 
 /** Base wind direction (unit XZ) — weather scales its strength. */

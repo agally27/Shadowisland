@@ -27,6 +27,8 @@ export class Player {
   onFootstep: FootstepListener | null = null;
   /** True while the player is inside an interior / under cover (affects AI sight in future). */
   running = false;
+  /** Scoped in: the operative holds still (stance changes still allowed). */
+  movementLocked = false;
 
   constructor(
     physics: PhysicsWorld,
@@ -63,7 +65,7 @@ export class Player {
   }
 
   update(dt: number, input: InputManager, camera: ThirdPersonCamera): void {
-    const axis = input.moveAxis();
+    const axis = this.movementLocked ? { x: 0, y: 0 } : input.moveAxis();
     camera.forward(this.tmpF);
     camera.right(this.tmpR);
     this.moveDir.set(0, 0, 0).addScaledVector(this.tmpF, axis.y).addScaledVector(this.tmpR, axis.x);
@@ -77,7 +79,7 @@ export class Player {
       direction: this.moveDir,
       run: this.running,
       crouch: input.isDown('crouch'),
-      jump: input.wasPressed('jump'),
+      jump: !this.movementLocked && input.wasPressed('jump'),
     });
     // The freezing sea is the island's boundary: refuse moves into deep water.
     if (this.isImpassable(this.position.x, this.position.z) && !this.isImpassable(prevX, prevZ)) {

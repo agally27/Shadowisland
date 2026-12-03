@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { AlertPhase, GameEvents, NoiseEvent } from '../core/GameEvents';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
-import { RAPIER } from '../core/PhysicsWorld';
+import { RAPIER, GROUPS } from '../core/PhysicsWorld';
 import type { Guard } from './Guard';
 import type { Searchlight } from './Searchlight';
 import type { SecurityCamera } from './SecurityCamera';
@@ -38,7 +38,9 @@ export class AISystem {
   onGuardStep: ((position: THREE.Vector3, facing: number, side: 1 | -1) => void) | null = null;
   private readonly stepDistance = new Map<Guard, { d: number; side: 1 | -1; last: THREE.Vector3 }>();
 
-  constructor(private readonly events: EventBus<GameEvents>, physics: PhysicsWorld) {
+  private bodyCheckTimer = 0;
+
+  constructor(private readonly events: EventBus<GameEvents>, private readonly physics: PhysicsWorld) {
     this.sharedController = physics.world.createCharacterController(0.02);
     this.sharedController.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(45));
     this.sharedController.enableAutostep(0.4, 0.2, false);
@@ -57,6 +59,7 @@ export class AISystem {
     let detection = 0;
     if (!this.enabled) return { visibility, detection };
     for (const g of this.guards) {
+      if (g.dead) continue;
       detection = Math.max(detection, Math.min(1, g.suspicion));
       if (g.canSeePlayer) visibility = 'visible';
       else if (g.playerInConeCovered && visibility === 'unseen') visibility = 'hidden';
@@ -77,7 +80,7 @@ export class AISystem {
   private onNoise(noise: NoiseEvent): void {
     if (!this.enabled) return;
     for (const g of this.guards) {
-      if (g.state === 'alert') continue;
+      if (g.dead || g.state === 'alert') continue;
       if (g.hearing.hears(g.position, noise, this.hearingFactor)) g.notify({ position: noise.position, kind: 'noise' });
     }
   }
@@ -85,7 +88,7 @@ export class AISystem {
   /** Alarm: alert guards near a position (searchlight / camera / guard broadcast). */
   raiseAlarm(at: THREE.Vector3, radius: number = AI_CONFIG.alertBroadcastRadius): void {
     for (const g of this.guards) {
-      if (g.position.distanceTo(at) <= radius) {
+      if (!g.dead && g.position.distanceTo(at) <= radius) {
         g.notify({ position: at, kind: 'alarm' });
         if (g.state !== 'alert') g.fsm.change('alert');
       }
@@ -109,6 +112,10 @@ export class AISystem {
     let anyAlert = false;
     let anySeeing = false;
     for (const g of this.guards) {
+      if (g.dead) {
+        g.update(dt);
+        continue;
+      }
       const before = g.state;
       g.perceive(dt, target, rangeMul);
       g.update(dt);
@@ -126,8 +133,39 @@ export class AISystem {
         }
       }
     }
-    if (anySeeing) for (const g of this.guards) if (g.state === 'alert') g.lastKnownPlayer = target.position.clone();
+    this.bodyCheckTimer -= dt;
+    if (this.bodyCheckTimer <= 0) {
+      this.bodyCheckTimer = 0.3;
+      this.checkBodies();
+    }
+    if (anySeeing) for (const g of this.guards) if (!g.dead && g.state === 'alert') g.lastKnownPlayer = target.position.clone();
     this.updatePhase(dt, anyAlert, anySeeing);
+  }
+
+  /** Living guards who see a fallen colleague raise the alarm around the body. */
+  private checkBodies(): void {
+    const eye = new THREE.Vector3();
+    const look = new THREE.Vector3();
+    const to = new THREE.Vector3();
+    const chest = new THREE.Vector3();
+    for (const body of this.guards) {
+      if (!body.dead || body.bodyFound) continue;
+      chest.copy(body.position).setY(body.position.y + 0.35);
+      for (const g of this.guards) {
+        if (g.dead) continue;
+        const range = (g.state === 'patrol' ? AI_CONFIG.bodyDiscovery.range : AI_CONFIG.bodyDiscovery.range * 1.5) * Math.max(0.6, this.visibilityFactor);
+        to.subVectors(chest, g.eye(eye));
+        const d = to.length();
+        if (d > range) continue;
+        to.divideScalar(d);
+        if (d > 3 && to.dot(g.lookDirection(look)) < Math.cos(THREE.MathUtils.degToRad(AI_CONFIG.bodyDiscovery.fovDeg / 2))) continue;
+        if (!this.physics.hasLineOfSight(eye, chest, GROUPS.visionQuery)) continue;
+        body.bodyFound = true;
+        this.events.emit('guard:bodyFound', { id: body.id, by: g.id });
+        this.raiseAlarm(body.position, AI_CONFIG.bodyDiscovery.alarmRadius);
+        break;
+      }
+    }
   }
 
   private trackSteps(g: Guard): void {

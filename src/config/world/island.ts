@@ -47,6 +47,8 @@ export interface IslandConfig {
   beaches?: ReadonlyArray<{ x: number; z: number; radius: number; slope: number }>;
   /** Overall forest density multiplier (sparse on a rocky Arctic island). */
   forestDensity?: number;
+  /** Dense forest areas: tree-density multiplier, fading out to the radius. */
+  forests?: ReadonlyArray<{ x: number; z: number; radius: number; density: number }>;
   /**
    * Concave gullies cut from a beach up to the plateau edge (floor height
    * fromH → toH, eased so it is gentle near the sea and steep near the top).
@@ -80,77 +82,80 @@ export interface IslandConfig {
 }
 
 /**
- * Blacksite island: a compact (~930 × 840 m), isolated rocky island in the
- * Arctic Ocean. Steep cliffs most of the way round, moderate hills on the
- * outer edges, a raised plateau (~34 m) holding the facility, a rocky cove on
- * the south-west (player insertion) and a small service dock on the east.
+ * Blacksite island (build 0.5): a small (~650 m), sheer-sided rock in the
+ * Arctic Ocean. The walled base sits on a high plateau ringed by sea cliffs
+ * (the "high castle"). West of it rises a higher wooded ridge whose east edge
+ * overlooks the compound. The only way up is from a tiny shingle cove at the
+ * foot of the south-west cliffs: a narrow gorge, a ledge path along the cliff
+ * face, then a second gorge out into the forest.
  */
 export const ISLAND_CONFIG: IslandConfig = {
   seed: 7351,
   halfSize: 1024,
-  coastRadius: 520,
+  coastRadius: 340,
   coastNoise: 0.1,
   seaLevel: 0,
   seaFloor: -38,
-  landBaseHeight: 22,
-  hillHeight: 7,
-  hillScale: 0.006,
+  landBaseHeight: 26,
+  hillHeight: 5,
+  hillScale: 0.007,
   detailHeight: 0.6,
   valleys: { depth: 0, width: 0.1, scale: 0.0017 },
-  coast: { cliffiness: 0.9, cliffSharpness: 0.07, rockiness: 6 },
-  seaStacks: { height: 16, threshold: 0.82 },
+  coast: { cliffiness: 0.95, cliffSharpness: 0.07, rockiness: 7 },
+  seaStacks: { height: 22, threshold: 0.8 },
   outline: [
-    // North shore: headlands either side of a shallow bay.
-    [-40, -96], [40, -122], [110, -96], [168, -132], [246, -112], [330, -76], [398, -34], [452, 8],
-    // East coast: crags, then the dock inlet (beach at its head).
-    [520, 56], [566, 116], [604, 192], [610, 262], [592, 330], [624, 384], [652, 420], [606, 432], [596, 470], [560, 488],
-    // South-east and south shore.
-    [512, 536], [476, 590], [404, 640], [330, 660], [252, 702], [172, 708], [118, 742], [42, 714], [-24, 702], [-82, 690],
-    // South-west cove: a sheltered inlet with the landing beach at its head.
-    [-128, 700], [-160, 676], [-184, 652], [-212, 664], [-252, 694], [-300, 664], [-316, 612],
-    // West coast back to the north.
-    [-286, 548], [-322, 470], [-342, 382], [-330, 300], [-302, 220], [-258, 150], [-200, 82], [-140, 14], [-84, -48],
+    // North shore below the research block.
+    [-150, 110], [-90, 66], [0, 46], [100, 38], [200, 48], [296, 76], [362, 140],
+    // East cliffs.
+    [398, 222], [410, 312], [414, 400], [398, 470], [372, 540],
+    // South cliffs below the base.
+    [318, 598], [240, 628], [160, 636], [80, 644], [16, 664], [-34, 690],
+    // The landing cove: a narrow notch in the south-west cliffs.
+    [-64, 712], [-86, 730], [-112, 732], [-130, 712],
+    // South-west and west: sheer cliffs under the wooded ridge.
+    [-172, 690], [-214, 650], [-246, 590], [-262, 520], [-262, 440], [-246, 360], [-220, 270], [-190, 180],
   ],
-  cliffWidth: 16,
+  cliffWidth: 12,
   plateau: {
     outline: [
-      [-72, 128], [40, 96], [130, 80], [222, 92], [312, 118], [360, 200], [372, 300], [372, 400], [356, 452],
-      [318, 522], [206, 566], [90, 570], [0, 540], [-48, 488], [-78, 400], [-88, 300], [-84, 210],
+      [-30, 132], [40, 84], [130, 72], [222, 86], [312, 112], [366, 200], [378, 300], [378, 400], [360, 462],
+      [320, 530], [206, 570], [90, 572], [18, 548], [-18, 505], [-30, 420], [-32, 300], [-34, 210],
     ],
     height: 34,
-    blend: 46,
+    blend: 38,
   },
-  beaches: [
-    { x: -190, z: 640, radius: 95, slope: 0.2 },
-    { x: 600, z: 446, radius: 55, slope: 0.15 },
+  beaches: [{ x: -98, z: 716, radius: 30, slope: 0.16 }],
+  forestDensity: 0.25,
+  // Dense spruce forest on the ridge (outside the wall).
+  forests: [
+    { x: -140, z: 470, radius: 120, density: 5 },
+    { x: -150, z: 330, radius: 90, density: 3.6 },
+    { x: -170, z: 580, radius: 70, density: 3.4 },
   ],
-  forestDensity: 0.35,
-  gullies: [{ from: [-188, 652], to: [-44, 506], fromH: 0.5, toH: 33, width: 70, ease: 1.7, terraceStep: 3.4, terrace: 0.6, meander: 10 }],
-  // Rock knolls flanking the climb from the landing cove to the plateau edge.
+  gullies: [
+    // Gorge A: from the shingle up to a ledge partway up the cliff.
+    { from: [-100, 716], to: [-150, 648], fromH: 0.6, toH: 27, width: 26, ease: 1.25, terraceStep: 2.6, terrace: 0.45, meander: 4 },
+    // Gorge B: from the end of the ledge path up into the forest.
+    { from: [-214, 590], to: [-170, 528], fromH: 33, toH: 58, width: 24, ease: 1.3, terraceStep: 2.8, terrace: 0.5, meander: 4 },
+  ],
   outcrops: [
-    { x: -222, z: 626, radius: 20, height: 6.5, stretch: 1.5, angle: 30 },
-    { x: -146, z: 650, radius: 15, height: 4.5, stretch: 1.3, angle: -20 },
-    { x: -124, z: 630, radius: 16, height: 5.5, stretch: 1.6, angle: 45 },
-    { x: -168, z: 588, radius: 17, height: 6, stretch: 1.4, angle: 40 },
-    { x: -134, z: 604, radius: 6, height: 1.6 },
-    { x: -94, z: 600, radius: 18, height: 7, stretch: 1.5, angle: 50 },
-    { x: -140, z: 556, radius: 19, height: 7.5, stretch: 1.3, angle: 35 },
-    { x: -108, z: 566, radius: 7, height: 2 },
-    { x: -66, z: 572, radius: 16, height: 6.5, stretch: 1.6, angle: 40 },
-    { x: -110, z: 528, radius: 18, height: 8, stretch: 1.4, angle: 45 },
-    { x: -88, z: 506, radius: 12, height: 4.5 },
-    { x: -250, z: 580, radius: 26, height: 9, stretch: 1.6, angle: 70 },
-    { x: -60, z: 640, radius: 24, height: 8, stretch: 1.5, angle: 20 },
+    // Overlook: a rock shelf at the ridge's east edge (the sniper position).
+    { x: -64, z: 438, radius: 14, height: 3.5, stretch: 1.6, angle: 20 },
+    { x: -96, z: 520, radius: 16, height: 6, stretch: 1.5, angle: 40 },
+    { x: -150, z: 420, radius: 14, height: 5, stretch: 1.4, angle: -30 },
+    { x: -200, z: 470, radius: 18, height: 7, stretch: 1.3, angle: 60 },
+    { x: -120, z: 600, radius: 12, height: 5, stretch: 1.5, angle: 10 },
+    { x: -130, z: 360, radius: 12, height: 4 },
+    { x: -60, z: 600, radius: 16, height: 8, stretch: 1.4, angle: -20 },
   ],
-  undulation: { height: 2.4, scale: 0.018 },
-  centre: { x: 135, z: 300, radius: 520 },
+  undulation: { height: 2.2, scale: 0.02 },
+  centre: { x: 80, z: 390, radius: 340 },
   mountains: [
-    // Moderate hills and rock masses around the outer edges (no giant peaks).
-    { id: 'north-ridge', x: 190, z: -40, radius: 170, height: 52, stretchX: 1.9 },
-    { id: 'east-crags', x: 520, z: 250, radius: 130, height: 58, stretchZ: 1.4 },
-    { id: 'west-knoll', x: -240, z: 300, radius: 140, height: 46, stretchZ: 1.5 },
-    { id: 'south-east-rise', x: 440, z: 580, radius: 115, height: 40 },
-    { id: 'south-bluff', x: 160, z: 660, radius: 110, height: 30, stretchX: 1.6 },
+    // The wooded ridge west of the base, highest toward the south-west cliffs.
+    { id: 'forest-ridge', x: -140, z: 490, radius: 175, height: 56, stretchZ: 1.4 },
+    // Sea-cliff massif above the cove.
+    { id: 'cove-cliffs', x: -110, z: 650, radius: 90, height: 30, stretchX: 1.3 },
+    { id: 'north-rise', x: -120, z: 180, radius: 100, height: 18 },
   ],
   terrain: {
     chunkSize: 128,

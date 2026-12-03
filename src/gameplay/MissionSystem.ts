@@ -9,7 +9,9 @@ export type ObjectiveArea =
 export type ObjectiveDef =
   | { id: string; text: string; kind: 'reach'; area: ObjectiveArea; completeMessage?: string }
   | { id: string; text: string; kind: 'collect'; itemId: string; completeMessage?: string }
-  | { id: string; text: string; kind: 'interact'; targetId: string; completeMessage?: string };
+  | { id: string; text: string; kind: 'interact'; targetId: string; completeMessage?: string }
+  /** Kill every listed guard (any order, any means). */
+  | { id: string; text: string; kind: 'eliminate'; guardIds: readonly string[]; completeMessage?: string };
 
 export interface MissionDef {
   id: string;
@@ -31,6 +33,7 @@ function inArea(a: ObjectiveArea, p: THREE.Vector3): boolean {
  */
 export class MissionSystem {
   private index = 0;
+  private readonly killed = new Set<string>();
   private finished = false;
   onCheckpoint: ((reason: string) => void) | null = null;
 
@@ -42,6 +45,10 @@ export class MissionSystem {
     events.on('interaction:performed', ({ id }) => {
       const o = this.active;
       if (o?.kind === 'interact' && o.targetId === id) this.complete();
+    });
+    events.on('guard:killed', ({ id }) => {
+      this.killed.add(id);
+      this.checkEliminate();
     });
   }
 
@@ -65,8 +72,23 @@ export class MissionSystem {
     return this.finished;
   }
 
+  /** Guards killed so far (checkpoint save / restore). */
+  get kills(): string[] {
+    return [...this.killed];
+  }
+
+  private checkEliminate(): void {
+    const o = this.active;
+    if (o?.kind !== 'eliminate') return;
+    const left = o.guardIds.filter((g) => !this.killed.has(g)).length;
+    if (left === 0) this.complete();
+    else this.publish();
+  }
+
   /** Restore progress (checkpoint reload). */
-  setProgress(index: number): void {
+  setProgress(index: number, kills: readonly string[] = []): void {
+    this.killed.clear();
+    for (const k of kills) this.killed.add(k);
     this.index = Math.min(index, this.mission.objectives.length);
     this.finished = this.index >= this.mission.objectives.length;
     this.publish();
@@ -90,12 +112,15 @@ export class MissionSystem {
     }
     this.publish();
     this.onCheckpoint?.(o.id);
+    this.checkEliminate();
   }
 
   publish(): void {
     const objectives: ObjectiveView[] = this.mission.objectives.map((o, i) => ({
       id: o.id,
-      text: o.text,
+      text: o.kind === 'eliminate' && i === this.index && !this.finished
+        ? `${o.text} (${o.guardIds.filter((g) => this.killed.has(g)).length}/${o.guardIds.length})`
+        : o.text,
       state: i < this.index ? 'complete' : i === this.index && !this.finished ? 'active' : 'pending',
     }));
     this.events.emit('mission:objectives', { missionName: this.mission.name, objectives });

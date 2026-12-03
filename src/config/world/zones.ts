@@ -41,18 +41,18 @@ export const ZONES: readonly ZoneConfig[] = [
   },
   {
     id: 'landing-cove', name: 'Landing Cove', status: 'playable',
-    x: -190, z: 640, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 95,
-    description: 'Rocky south-west beach below the cliffs: the insertion point.',
+    x: -98, z: 716, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 55,
+    description: 'A notch of shingle at the foot of the south-west sea cliffs: the insertion point.',
   },
   {
-    id: 'service-dock', name: 'Service Dock', status: 'playable',
-    x: 572, z: 438, padRadius: 34, padHeight: 2.6, padFalloff: 26, boundaryRadius: 80,
-    description: 'Supply pier and boathouse at the foot of the service road.',
+    id: 'ridge', name: 'Spruce Ridge', status: 'playable',
+    x: -120, z: 470, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 110,
+    description: 'Dense forest on the high ground west of the base; its east edge overlooks the compound.',
   },
   {
     id: 'comms', name: 'Communications Array', status: 'playable',
-    x: -10, z: 170, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 70,
-    description: 'Radome, lattice masts and satellite uplinks on the north-west of the plateau.',
+    x: 70, z: 598, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 60,
+    description: 'Radome and masts on the south headland, outside the wall.',
   },
 ];
 

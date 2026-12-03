@@ -27,6 +27,8 @@ import { CheckpointSystem } from '../gameplay/CheckpointSystem';
 import { HeliportSector } from '../gameplay/SectorSetup';
 import { HELIPORT_MISSION } from '../gameplay/missions/heliportInfiltration';
 import { AudioManager } from '../audio/AudioManager';
+import { SniperRifle, RIFLE_CONFIG } from '../gameplay/SniperRifle';
+import { GROUPS } from './PhysicsWorld';
 import { UIManager } from '../ui/UIManager';
 import { installDebugApi } from './DebugApi';
 import { TouchControls, isTouchDevice } from '../ui/TouchControls';
@@ -92,6 +94,7 @@ export class Game {
   footprints!: FootprintSystem;
   mist!: GroundMist;
   steam!: SteamSystem;
+  rifle!: SniperRifle;
   private loop: GameLoop | null = null;
   private stateValue: GameState = 'boot';
   private time = 0;
@@ -228,6 +231,9 @@ export class Game {
     await progress(0.88, 'Garrison taking positions');
     this.ai = new AISystem(this.events, this.physics);
     this.ai.onGuardStep = (pos, facing, side) => this.footprints.stamp(pos.x, pos.y, pos.z, facing, side, this.time);
+    this.rifle = new SniperRifle(this.physics, this.events, () => this.ai.guards, this.audio, () => this.atmosphere.windVector);
+    // Without pointer lock (tests, touch) mouse buttons still drive the rifle.
+    if (this.options.test || this.touch) this.input.mouseButtonsUnlocked = true;
     this.interactions = new InteractionSystem(this.events);
     this.inventory = new Inventory(this.events);
     this.checkpoints = new CheckpointSystem(this.events);
@@ -356,11 +362,12 @@ export class Game {
     this.world.zones.resetTracking();
     this.setState('playing');
     if (!this.options.test && !this.touch) void this.input.requestPointerLock();
-    this.events.emit('mission:message', { text: 'Objective: infiltrate the heliport. Stay out of sight.', tone: 'info' });
+    this.events.emit('mission:message', { text: 'Last job. Get up the cliffs and find the overlook on the ridge.', tone: 'info' });
   }
 
   pause(): void {
     if (this.state !== 'playing') return;
+    this.input.consumeWheel();
     this.setState('paused');
     this.input.setEnabled(false);
     this.input.exitPointerLock();
@@ -385,6 +392,8 @@ export class Game {
       objectiveIndex: this.mission.progressIndex,
       inventory: [...this.inventory.list()],
       consumed: this.sector.consumed(),
+      kills: this.mission.kills,
+      ammo: [this.rifle.ammo, this.rifle.reserve],
     });
   }
 
@@ -396,9 +405,12 @@ export class Game {
     this.player.teleport(cp.position, cp.facing);
     this.tpCamera.snapBehind(cp.facing);
     this.inventory.restore(cp.inventory);
-    this.mission.setProgress(cp.objectiveIndex);
+    this.mission.setProgress(cp.objectiveIndex, cp.kills);
     this.sector.restore(cp.consumed);
     this.ai.reset();
+    this.layBodies(cp.kills);
+    this.rifle.restore(cp.ammo[0], cp.ammo[1]);
+    this.setScoped(false);
     this.ui.result.hide();
     this.ui.pause.show(false);
     this.ui.hud.show(true);
@@ -415,13 +427,97 @@ export class Game {
     this.mission.setProgress(0);
     this.sector.restore([]);
     this.ai.reset();
+    this.rifle.restore(RIFLE_CONFIG.magazine, RIFLE_CONFIG.reserve);
+    this.setScoped(false);
     this.saveCheckpoint('insertion');
     this.input.exitPointerLock();
     this.enterMenu();
   }
 
+  /** Guards killed before a checkpoint stay where they fell. */
+  private layBodies(ids: readonly string[]): void {
+    const down = new THREE.Vector3(0, 0, 1);
+    for (const g of this.ai.guards) {
+      if (!ids.includes(g.id)) continue;
+      g.kill(down, true);
+      g.bodyFound = true;
+    }
+  }
+
+  private setScoped(on: boolean): void {
+    if (this.rifle.scoped !== on) this.rifle.setScoped(on);
+    this.player.visual.root.visible = !on;
+    this.ui.hud.setScoped(on);
+  }
+
+  private readonly eyeTmp = new THREE.Vector3();
+  private readonly sightTmp = new THREE.Vector3();
+
+  /** Rifle eye point: the operative's eye height for the current stance. */
+  rifleEye(out = this.eyeTmp): THREE.Vector3 {
+    const p = this.player.position;
+    return out.set(p.x, p.y + (this.player.crouched ? 1.12 : 1.6), p.z);
+  }
+
+  /** Sight line: camera yaw / pitch plus weapon sway and recoil. */
+  rifleSight(out = this.sightTmp): THREE.Vector3 {
+    const o = this.rifle.aimOffset();
+    const yaw = this.tpCamera.yaw + o.yaw;
+    const pitch = this.tpCamera.pitch + o.pitch;
+    const cp = Math.cos(pitch);
+    return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+  }
+
+  private updateRifleInput(): void {
+    const input = this.input;
+    const r = this.rifle;
+    if (input.wasPressed('aim')) {
+      if (r.scoped) this.setScoped(false);
+      else if (this.player.controller.grounded) this.setScoped(true);
+    }
+    const wheel = input.consumeWheel();
+    if (r.scoped && wheel !== 0) r.cycleZoom(wheel < 0 ? 1 : -1);
+    if (r.scoped && input.wasPressed('zoom')) r.nextZoom();
+    if (input.wasPressed('reload')) r.reload();
+    if (r.scoped && input.wasPressed('fire')) r.fire(this.rifleEye(), this.rifleSight());
+  }
+
+  private applyScopeCamera(): void {
+    const eye = this.rifleEye();
+    const sight = this.rifleSight();
+    this.camera.position.copy(eye);
+    this.camera.lookAt(eye.x + sight.x, eye.y + sight.y, eye.z + sight.z);
+    if (this.camera.fov !== this.rifle.fov) {
+      this.camera.fov = this.rifle.fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  private updateScopeHud(): void {
+    const r = this.rifle;
+    const eye = this.rifleEye();
+    const sight = this.rifleSight();
+    const hit = this.physics.castRay(eye, sight, RIFLE_CONFIG.maxRange, GROUPS.shotQuery);
+    const w = this.atmosphere.windVector;
+    const yaw = this.tpCamera.yaw;
+    this.ui.hud.scope.update({
+      fov: r.fov,
+      magnification: r.magnification,
+      range: hit ? hit.distance : null,
+      crosswind: w.x * Math.cos(yaw) - w.y * Math.sin(yaw),
+      ammo: r.ammo,
+      reserve: r.reserve,
+      breath: r.breath,
+      holding: r.holdingBreath,
+      exhausted: r.exhausted > 0,
+      cycling: r.cycle > 0,
+      reloading: r.reloading > 0,
+    });
+  }
+
   private onCaptured(): void {
     if (this.state !== 'playing') return;
+    this.setScoped(false);
     this.setState('failed');
     this.input.setEnabled(false);
     this.input.exitPointerLock();
@@ -505,16 +601,22 @@ export class Game {
 
     if (playing) {
       const { dx, dy } = this.input.consumeMouseDelta();
-      this.tpCamera.applyMouse(dx, dy);
+      // Scoped, the view turns in proportion to the magnified field.
+      const k = this.rifle.scoped ? (this.rifle.fov / this.tpCamera.baseFov) * 1.2 : 1;
+      this.tpCamera.applyMouse(dx * k, dy * k);
+      this.player.movementLocked = this.rifle.scoped;
       this.player.update(dt, this.input, this.tpCamera);
       this.ai.update(dt, this.player, this.lightBoost);
       this.physics.step(dt);
+      this.updateRifleInput();
+      this.rifle.update(dt, { crouched: this.player.crouched, holdBreath: this.input.isDown('run') });
       this.interactions.update(this.player.position, this.tpCamera.forward(), this.input.wasPressed('interact'));
       this.mission.update(this.player.position);
       this.sector.update(dt);
       this.tpCamera.update(dt, {
         position: this.player.position, crouched: this.player.crouched, running: this.player.running, facing: this.player.controller.facing,
       });
+      if (this.rifle.scoped) this.applyScopeCamera();
       if (this.cameraOverride) {
         this.camera.position.copy(this.cameraOverride.position);
         this.camera.lookAt(this.cameraOverride.target);
@@ -545,6 +647,7 @@ export class Game {
         pointerLocked: this.input.pointerLocked || this.options.test || this.touch !== null,
         ...this.ai.stealthStatus(),
       });
+      if (this.rifle.scoped) this.updateScopeHud();
     }
 
     const simMs = performance.now() - cpuStart;

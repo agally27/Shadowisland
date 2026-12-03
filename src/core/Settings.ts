@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showPerformance: false,
   showControls: true,
   timeOfDay: 'dusk',
-  weather: 'gale',
+  weather: 'blizzard',
 };
 
 function sanitize(raw: Partial<GameSettings>): GameSettings {

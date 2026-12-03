@@ -8,6 +8,10 @@ export const TOUCH_CODES = {
   jump: 'TouchJump',
   interact: 'TouchInteract',
   pause: 'TouchPause',
+  aim: 'TouchAim',
+  fire: 'TouchFire',
+  reload: 'TouchReload',
+  zoom: 'TouchZoom',
 } as const;
 
 /** True on phones and tablets (coarse primary pointer), or with ?touch=1. */
@@ -56,6 +60,12 @@ export class TouchControls {
     this.toggleButton(buttons, 'Crouch', TOUCH_CODES.crouch, TOUCH_CODES.run);
     this.holdButton(buttons, 'Jump', TOUCH_CODES.jump);
     this.holdButton(buttons, 'Use', TOUCH_CODES.interact);
+    // Rifle: scope toggles, fire / zoom / reload are presses (Run steadies the breath while scoped).
+    const rifle = el('div', 'touch-buttons touch-rifle', undefined, this.root);
+    this.holdButton(rifle, 'Scope', TOUCH_CODES.aim);
+    this.holdButton(rifle, 'Zoom', TOUCH_CODES.zoom);
+    this.holdButton(rifle, 'Reload', TOUCH_CODES.reload);
+    this.holdButton(rifle, 'Fire', TOUCH_CODES.fire);
     const pause = el('button', 'touch-btn touch-pause', 'II', this.root);
     pause.type = 'button';
     pause.setAttribute('aria-label', 'Pause');

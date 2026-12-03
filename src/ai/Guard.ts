@@ -82,6 +82,13 @@ export class Guard {
   private readonly indicator: THREE.Sprite;
   private readonly visionDebug: THREE.Mesh;
   private visionTimer = Math.random() * 0.1;
+  /** Killed by the player: no perception, no collision, body on the ground. */
+  dead = false;
+  /** A living guard has found this body (alarm already raised). */
+  bodyFound = false;
+  private deathTimer = 0;
+  private fallSign = 1;
+  private fallYaw = 0;
 
   constructor(
     placement: GuardPlacement,
@@ -250,7 +257,61 @@ export class Guard {
     this.body.setNextKinematicTranslation({ x: this.position.x, y: this.position.y + 0.92, z: this.position.z });
   }
 
+  /**
+   * Shot by the player. The body crumples away from the shot (`shotDir`, the
+   * bullet's travel direction); `instant` lays it down at once (checkpoint load).
+   */
+  kill(shotDir: THREE.Vector3, instant = false): void {
+    if (this.dead) return;
+    this.dead = true;
+    this.canSeePlayer = false;
+    this.playerInConeCovered = false;
+    this.suspicion = 0;
+    this.speed = 0;
+    this.collider.setEnabled(false);
+    this.indicator.visible = false;
+    this.visionDebug.visible = false;
+    // Falls backward when shot from the front, forward when shot from behind.
+    const fx = -Math.sin(this.facing);
+    const fz = -Math.cos(this.facing);
+    this.fallSign = shotDir.x * fx + shotDir.z * fz < 0 ? 1 : -1;
+    this.fallYaw = (Math.random() - 0.5) * 0.5;
+    this.deathTimer = instant ? 10 : 0;
+    this.visual.root.rotation.order = 'YXZ';
+    this.poseBody();
+  }
+
+  private poseBody(): void {
+    // Knees go first (drop), then the torso topples and settles with a small rebound.
+    const t = this.deathTimer;
+    const drop = Math.min(1, t / 0.35);
+    const fall = THREE.MathUtils.clamp((t - 0.12) / 0.75, 0, 1);
+    const eased = fall * fall * (3 - 2 * fall);
+    const bounce = fall >= 1 ? Math.exp(-(t - 0.87) * 9) * Math.sin((t - 0.87) * 22) * 0.06 : 0;
+    const root = this.visual.root;
+    root.position.copy(this.position);
+    root.position.y += -0.12 * drop + 0.08 * eased;
+    root.rotation.y = this.facing + this.fallYaw * eased;
+    root.rotation.x = this.fallSign * (Math.PI / 2 - 0.06) * eased * (1 - bounce);
+  }
+
+  /** Bring a killed guard back (mission restart). */
+  revive(): void {
+    if (!this.dead) return;
+    this.dead = false;
+    this.bodyFound = false;
+    this.collider.setEnabled(true);
+    this.visual.root.rotation.x = 0;
+  }
+
   update(dt: number): void {
+    if (this.dead) {
+      if (this.deathTimer < 2) {
+        this.deathTimer += dt;
+        this.poseBody();
+      }
+      return;
+    }
     const before = this.facing;
     this.fsm.update(dt);
     this.turnRate = dt > 0 ? angleDelta(before, this.facing) / dt : 0;
@@ -299,6 +360,7 @@ export class Guard {
 
   /** Reset to the start of the patrol (checkpoint reload). */
   reset(): void {
+    this.revive();
     this.position.copy(this.route[0]!);
     this.body.setTranslation({ x: this.position.x, y: this.position.y + 0.92, z: this.position.z }, true);
     this.body.setNextKinematicTranslation({ x: this.position.x, y: this.position.y + 0.92, z: this.position.z });

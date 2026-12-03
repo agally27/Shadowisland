@@ -120,7 +120,7 @@ export class TerrainHeightSampler {
       hs[i] = Math.min(Math.max(hs[i]!, hs[i + 1]! - d), hs[i + 1]! + d);
     }
     const halfWidth = r.width / 2;
-    const shoulder = r.kind === 'path' ? 2.5 : r.width * 0.8 + 5;
+    const shoulder = r.shoulder ?? (r.kind === 'path' ? 2.5 : r.width * 0.8 + 5);
     const reach = halfWidth + shoulder;
     // Spatial hash of segments for fast proximity queries.
     for (let i = 0; i < n - 1; i++) {
@@ -308,6 +308,17 @@ export class TerrainHeightSampler {
       r = Math.max(r, smoothstep(0.12, 0.4, m + broken));
     }
     return r;
+  }
+
+  /** Tree-density multiplier from the configured dense-forest areas (1 = default). */
+  forestAt(x: number, z: number): number {
+    let m = 1;
+    for (const f of this.island.forests ?? []) {
+      const d = Math.hypot(x - f.x, z - f.z) / f.radius;
+      if (d >= 1) continue;
+      m = Math.max(m, 1 + (f.density - 1) * smoothstep(1, 0.55, d));
+    }
+    return m;
   }
 
   /** Natural terrain without zone pads or roads. `detail` adds small snow drifts. */

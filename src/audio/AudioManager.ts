@@ -127,6 +127,91 @@ export class AudioManager {
     });
   }
 
+  /** Filtered noise burst (shared by the rifle sounds). */
+  private burst(at: number, freq: number, q: number, type: BiquadFilterType, peak: number, decay: number, rate = 1): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = rate;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(peak, at + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + decay);
+    src.connect(filter).connect(g).connect(this.master);
+    src.start(at, Math.random() * 1.2, decay + 0.05);
+  }
+
+  private click(at: number, freq: number, peak: number): void {
+    if (!this.ctx || !this.master) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(peak, at);
+    g.gain.exponentialRampToValueAtTime(0.0005, at + 0.025);
+    osc.connect(g).connect(this.master);
+    osc.start(at);
+    osc.stop(at + 0.03);
+  }
+
+  /** Suppressed rifle shot: a hard cough, the action slapping, a low thump. */
+  rifleShot(): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 900, 0.6, 'lowpass', 0.9, 0.22, 0.7);
+    this.burst(t, 2600, 2.5, 'bandpass', 0.35, 0.05, 1.4);
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.frequency.setValueAtTime(120, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.25);
+  }
+
+  /** Bolt cycled: up, back, forward, down. */
+  boltCycle(delay = 0.35): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    this.click(t, 1900, 0.05);
+    this.burst(t + 0.09, 3200, 3, 'bandpass', 0.12, 0.08, 1.2);
+    this.burst(t + 0.3, 2800, 3, 'bandpass', 0.14, 0.07, 1.1);
+    this.click(t + 0.42, 1500, 0.06);
+  }
+
+  /** Magazine out, magazine in, bolt. */
+  rifleReload(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.click(t + 0.25, 1100, 0.05);
+    this.burst(t + 0.3, 1800, 2, 'bandpass', 0.1, 0.12);
+    this.click(t + 1.6, 900, 0.07);
+    this.burst(t + 1.62, 1500, 2, 'bandpass', 0.14, 0.1);
+    this.boltCycle(2.4);
+  }
+
+  /** Distant bullet impact; `body` for a hit on a person. */
+  rifleImpact(distance: number, body: boolean): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const v = Math.max(0.05, Math.min(0.5, 30 / Math.max(30, distance)));
+    if (body) this.burst(t, 320, 0.8, 'lowpass', v * 1.2, 0.12, 0.6);
+    else this.burst(t, 1600, 1, 'bandpass', v, 0.09, 1.1);
+  }
+
+  /** Dry click: empty magazine. */
+  dryFire(): void {
+    if (!this.ctx) return;
+    this.click(this.ctx.currentTime, 2200, 0.05);
+  }
+
   uiClick(): void {
     if (!this.ctx || !this.master) return;
     const osc = this.ctx.createOscillator();

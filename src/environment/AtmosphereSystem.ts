@@ -25,6 +25,8 @@ export class AtmosphereSystem {
   snowfall: Snowfall;
   /** Far snow layer: large, sparse, fog-faded flakes for depth. */
   snowfallFar: Snowfall;
+  /** Dense close layer that only appears in a blizzard (driving snow right at the lens). */
+  snowfallNear: Snowfall;
   readonly sunDirection = new THREE.Vector3();
   timeOfDay!: TimeOfDayPreset;
   weather!: WeatherPreset;
@@ -63,6 +65,8 @@ export class AtmosphereSystem {
     scene.add(this.snowfall.points);
     this.snowfallFar = new Snowfall(Math.round(quality.snowParticles * 0.45), new THREE.Vector3(190, 70, 190), 2.2);
     scene.add(this.snowfallFar.points);
+    this.snowfallNear = new Snowfall(Math.round(quality.snowParticles * 0.5), new THREE.Vector3(22, 14, 22), 0.75);
+    scene.add(this.snowfallNear.points);
     this.applyQuality(quality);
   }
 
@@ -82,9 +86,12 @@ export class AtmosphereSystem {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
     if (this.snowfall.capacity !== q.snowParticles) {
-      this.scene.remove(this.snowfall.points, this.snowfallFar.points);
+      this.scene.remove(this.snowfall.points, this.snowfallFar.points, this.snowfallNear.points);
       this.snowfall.dispose();
       this.snowfallFar.dispose();
+      this.snowfallNear.dispose();
+      this.snowfallNear = new Snowfall(Math.round(q.snowParticles * 0.5), new THREE.Vector3(22, 14, 22), 0.75);
+      this.scene.add(this.snowfallNear.points);
       this.snowfall = new Snowfall(q.snowParticles);
       this.snowfallFar = new Snowfall(Math.round(q.snowParticles * 0.45), new THREE.Vector3(190, 70, 190), 2.2);
       this.scene.add(this.snowfall.points, this.snowfallFar.points);
@@ -136,6 +143,7 @@ export class AtmosphereSystem {
     this.configureSnow();
     this.snowfall.setFog(this.fog.color, this.fog.density);
     this.snowfallFar.setFog(this.fog.color, this.fog.density);
+    this.snowfallNear.setFog(this.fog.color, this.fog.density);
     TERRAIN_UNIFORMS.uSparkle.value = t.sunIntensity < 0.8 ? 0.35 : Math.min(1, 0.4 + t.sunIntensity * 0.3) * (1 - overcast);
     TERRAIN_UNIFORMS.uWindDir.value.set(WIND_DIRECTION.x, WIND_DIRECTION.z);
     this.rebuildEnvironment(t.envIntensity);
@@ -147,6 +155,7 @@ export class AtmosphereSystem {
     const opts = { fall: w.fallSpeed, windX: this.wind.x, windZ: this.wind.y, color, pixelRatio: this.renderer.getPixelRatio() };
     this.snowfall.configure({ ...opts, intensity: w.snowIntensity });
     this.snowfallFar.configure({ ...opts, intensity: w.snowIntensity * 0.8, color: color.clone().lerp(this.fog.color, 0.35) });
+    this.snowfallNear.configure({ ...opts, intensity: (w.snowIntensity - 1.6) / 0.7 });
   }
 
   private rebuildEnvironment(intensity: number): void {
@@ -175,6 +184,7 @@ export class AtmosphereSystem {
     this.sky.uniforms.uTime.value = time;
     this.snowfall.update(time, camera);
     this.snowfallFar.update(time, camera);
+    this.snowfallNear.update(time, camera);
     // Shadow frustum follows the focus point, snapped to shadow texels to avoid shimmer.
     const texel = (this.shadowExtent * 2) / this.sun.shadow.mapSize.x;
     const fx = Math.round(focus.x / texel) * texel;
@@ -189,5 +199,6 @@ export class AtmosphereSystem {
     this.pmrem.dispose();
     this.snowfall.dispose();
     this.snowfallFar.dispose();
+    this.snowfallNear.dispose();
   }
 }

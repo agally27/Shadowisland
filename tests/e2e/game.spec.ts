@@ -15,7 +15,7 @@ test.describe('boot & rendering', () => {
     expect(info.triangles).toBeGreaterThan(50_000);
     const structures = await page.evaluate(() => window.__shadowIsland!.structures());
     expect(structures).toEqual(expect.arrayContaining(['hangar-1', 'control-tower', 'ops-office', 'tower-se', 'hq', 'garage', 'gate-south', 'gate-north',
-      'research-block', 'main-gate', 'sw-gate', 'pt-west', 'power-house', 'insertion-craft', 'cove-stairs',
+      'research-block', 'main-gate', 'sw-gate', 'pt-west', 'power-house', 'insertion-craft',
       'ped-gate', 'pt-east', 'fuel-point', 'parking-bays', 'genset', 'equipment-store']));
     expect(await page.evaluate(() => window.__shadowIsland!.assetErrors())).toEqual([]);
     await page.screenshot({ path: 'test-results/menu.png' });
@@ -112,38 +112,34 @@ test.describe('player', () => {
   test('collision streams across the island: grounded far from the base', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // In the cove gully ~390 m from the heliport, outside the pinned collision area.
-    await teleport(page, -200, 600, 90);
+    // On the cliff ledge path ~400 m from the heliport, outside the pinned collision area.
+    await teleport(page, -190, 614, 312);
     await holdKey(page, 'KeyW', 25);
     const p = await player(page);
     expect(p.grounded).toBe(true);
     expect(Math.abs(p.y - p.ground)).toBeLessThan(0.4);
-    expect(p.x).toBeGreaterThan(-197);
+    expect(p.x).toBeLessThan(-191);
   });
 
   test('the perimeter wall blocks the player', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // In the patrol strip between the outer fence and the west wall (wall face at x ≈ -63.6).
-    await teleport(page, -68, 330, 90);
+    // In the strip between the outer fence and the west wall (wall face at x ≈ -21.1).
+    await teleport(page, -23.8, 350, 90);
     await holdKey(page, 'KeyW', 30);
     const p = await player(page);
-    expect(p.x).toBeGreaterThan(-66.5); // walked up to the wall
-    expect(p.x).toBeLessThan(-63.6); // but not through it
+    expect(p.x).toBeGreaterThan(-22.4); // walked up to the wall
+    expect(p.x).toBeLessThan(-21.1); // but not through it
   });
 
   test('the south-west gate is passable from the cove path', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // On the cove path just outside the gate, facing in through it (gate at -21, 489.4).
-    await teleport(page, -27, 495, 48);
-    await page.keyboard.down('ShiftLeft');
+    // On the ridge path just outside the postern (gate at 8, 504), facing in through it.
+    await teleport(page, -4, 507.5, 83.5);
     await holdKey(page, 'KeyW', 150);
-    await page.keyboard.up('ShiftLeft');
     const p = await player(page);
-    // Distance travelled past the wall line along the inward normal.
-    const inward = (p.x + 21) * 0.71 + (p.z - 489.4) * -0.7;
-    expect(inward).toBeGreaterThan(0.5);
+    expect(p.x).toBeGreaterThan(10);
   });
 
   test('the pedestrian turnstile beside the main gate is locked', async ({ page }) => {
@@ -157,27 +153,31 @@ test.describe('player', () => {
     expect(p.x).toBeGreaterThan(344.5);
   });
 
-  test('the facility is visible above the landing cove', async ({ page }) => {
+  test('the compound is visible from the ridge overlook', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    await teleport(page, -178, 642, 42);
+    await teleport(page, -63, 439, 96);
     await frames(page, 4);
     const p = await player(page);
-    // From eye height on the beach to just above the south-west corner of the wall.
-    const hit = await page.evaluate((y) => window.__shadowIsland!.lineOfSight([-178, y, 642], [-30, 41, 480]), p.ground + 1.7);
-    expect(hit).toBeNull();
+    // From eye height on the overlook to the postern and into the barracks yard.
+    for (const target of [[14, 36, 494], [24, 36, 470], [60, 36, 450]]) {
+      const hit = await page.evaluate(([y, t]) => window.__shadowIsland!.lineOfSight([-63, y as number, 439], t as number[]), [p.ground + 1.6, target] as const);
+      expect(hit).toBeNull();
+    }
+    // The overlook stands above the compound.
+    expect(p.ground).toBeGreaterThan(44);
   });
 
   test('the freezing sea blocks the player at the coast', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // The landing-cove beach; the shingle shelves into deep water south of z ≈ 665.
-    await teleport(page, -178, 642, 180);
+    // The landing-cove shingle; it shelves into deep water to the south.
+    await teleport(page, -98, 714, 180);
     await page.keyboard.down('ShiftLeft');
     await holdKey(page, 'KeyW', 30);
     await page.keyboard.up('ShiftLeft');
     const p = await player(page);
-    expect(p.z).toBeGreaterThan(646); // moved toward the sea
+    expect(p.z).toBeGreaterThan(718); // moved toward the sea
     expect(p.ground).toBeGreaterThan(-1.2); // but never into deep water
   });
 
@@ -248,9 +248,11 @@ test.describe('game flow & UI', () => {
   test('door, intel pickup and objectives progress', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
-    // Inside the fence → objective 1 complete.
+    // Earlier objectives (overlook, eliminate) are covered by the rifle tests: start at the infiltration step.
+    await page.evaluate(() => window.__shadowIsland!.setObjective(2));
+    // Inside the fence → infiltration complete.
     await teleport(page, HZ.x + 60, HZ.z + 70, 0);
-    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(3);
 
     // Ops office at local (75, 56), door on its south face (z + 5).
     await teleport(page, HZ.x + 75, HZ.z + 56 + 6.3, 0);
@@ -268,7 +270,7 @@ test.describe('game flow & UI', () => {
     await expect.poll(() => page.evaluate(() => window.__shadowIsland!.interactionPrompt())).toBe('Take flight manifest');
     await page.keyboard.press('KeyE');
     await expect.poll(() => page.evaluate(() => window.__shadowIsland!.inventory())).toContain('flight-manifest');
-    expect((await page.evaluate(() => window.__shadowIsland!.objectives())).index).toBe(2);
+    expect((await page.evaluate(() => window.__shadowIsland!.objectives())).index).toBe(4);
 
     // Exfiltration point beyond the north gate.
     await teleport(page, HZ.x - 10, HZ.z - 116, 0);
@@ -344,7 +346,7 @@ test.describe('enemy AI', () => {
   test('guards patrol their routes', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page, true);
-    await teleport(page, -178, 642, 0); // down on the cove beach, far out of sight
+    await teleport(page, -98, 714, 0); // down on the cove beach, far out of sight
     const a = await page.evaluate(() => window.__shadowIsland!.guards());
     await frames(page, 40);
     const b = await page.evaluate(() => window.__shadowIsland!.guards());
@@ -366,6 +368,99 @@ test.describe('enemy AI', () => {
     await frames(page, 30);
     const phase = await page.evaluate(() => window.__shadowIsland!.alertPhase());
     expect(['alert', 'evasion', 'caution']).toContain(phase);
+  });
+});
+
+test.describe('rifle', () => {
+  /** From the overlook: scope in, aim exactly at a guard's chest, click to fire, let the round land. */
+  async function shoot(page: import('@playwright/test').Page, id: string): Promise<{ hit: string; guardId?: string } | null> {
+    await page.evaluate((gid) => {
+      const a = window.__shadowIsland!;
+      a.setRifleSteady(true);
+      a.scope(true, 1);
+      const g = a.guardBodies().find((b) => b.id === gid)!;
+      a.aimAt(g.x, g.y + 1.25, g.z);
+    }, id);
+    await frames(page, 2);
+    await page.mouse.down({ button: 'left' });
+    await frames(page, 2);
+    await page.mouse.up({ button: 'left' });
+    await frames(page, 20);
+    return page.evaluate(() => window.__shadowIsland!.lastShot());
+  }
+
+  test('the scope shows a reticle and read-outs and hides the operative', async ({ page }) => {
+    const errors = trackErrors(page);
+    await bootGame(page);
+    await startPlaying(page);
+    await teleport(page, -63, 439, 96);
+    await page.keyboard.press('KeyQ');
+    await frames(page, 4);
+    await expect(page.getByTestId('scope')).toBeVisible();
+    await expect(page.getByTestId('scope-ammo')).toContainText('10');
+    const r = await page.evaluate(() => window.__shadowIsland!.rifle());
+    expect(r.scoped).toBe(true);
+    expect(r.fov).toBeLessThan(20);
+    // Z steps the magnification.
+    await page.keyboard.press('KeyZ');
+    await frames(page, 2);
+    expect((await page.evaluate(() => window.__shadowIsland!.rifle())).fov).toBeLessThan(r.fov);
+    await page.keyboard.press('KeyQ');
+    await frames(page, 2);
+    await expect(page.getByTestId('scope')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test('a shot from the overlook kills the postern sentry; ammunition and reload work', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page, true);
+    await teleport(page, -63, 439, 96);
+    const shot = await shoot(page, 'g-sw-gate');
+    expect(shot).toMatchObject({ hit: 'guard', guardId: 'g-sw-gate' });
+    const body = (await page.evaluate(() => window.__shadowIsland!.guardBodies())).find((g) => g.id === 'g-sw-gate')!;
+    expect(body.dead).toBe(true);
+    // The kill was silent at this range: no alarm.
+    expect(await page.evaluate(() => window.__shadowIsland!.alertPhase())).toBe('infiltration');
+    const r = await page.evaluate(() => window.__shadowIsland!.rifle());
+    expect(r.ammo).toBe(4);
+    await page.keyboard.press('KeyR');
+    await frames(page, 4);
+    expect((await page.evaluate(() => window.__shadowIsland!.rifle())).reloading).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.rifle().ammo), { timeout: 120_000 }).toBe(5);
+    expect((await page.evaluate(() => window.__shadowIsland!.rifle())).reserve).toBe(9);
+  });
+
+  test('a guard who finds a body raises the alarm', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page, true);
+    await teleport(page, -63, 439, 96);
+    expect(await shoot(page, 'g-sw-gate')).toMatchObject({ hit: 'guard' });
+    // Post another guard 8 m from the body, looking at it.
+    await page.evaluate(() => window.__shadowIsland!.holdGuard('g-pads', 20, 488, 225));
+    await expect
+      .poll(async () => (await page.evaluate(() => window.__shadowIsland!.guardBodies())).find((g) => g.id === 'g-sw-gate')!.found, {
+        timeout: 60_000,
+      })
+      .toBe(true);
+    await frames(page, 4);
+    expect(['alert', 'evasion', 'caution']).toContain(await page.evaluate(() => window.__shadowIsland!.alertPhase()));
+  });
+
+  test('mission: overlook, eliminate both targets, then infiltrate', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page, true);
+    await teleport(page, -63, 439, 96);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(1);
+    expect(await shoot(page, 'g-sw-gate')).toMatchObject({ hit: 'guard' });
+    expect((await page.evaluate(() => window.__shadowIsland!.objectives())).index).toBe(1);
+    // Pin the barracks patrol where the overlook has a clear line on it.
+    await page.evaluate(() => window.__shadowIsland!.holdGuard('g-barracks', 24, 470, 270));
+    await frames(page, 40);
+    expect(await shoot(page, 'g-barracks')).toMatchObject({ hit: 'guard', guardId: 'g-barracks' });
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(2);
+    await page.evaluate(() => window.__shadowIsland!.scope(false));
+    await teleport(page, HZ.x + 60, HZ.z + 70, 0);
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(3);
   });
 });
 

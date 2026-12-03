@@ -33,4 +33,7 @@ export interface GameEvents {
   'alert:phase': { phase: AlertPhase; timer: number };
   'player:captured': { by: string };
   'zone:entered': { zoneId: string; name: string };
+  'guard:killed': { id: string; headshot: boolean; distance: number };
+  'guard:bodyFound': { id: string; by: string };
+  'rifle:fired': { ammo: number; reserve: number };
 }

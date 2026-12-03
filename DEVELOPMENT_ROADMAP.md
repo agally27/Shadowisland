@@ -91,6 +91,18 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - ✅ Fixes: SW gate prefab was rotated 90° to the wall (a pillar blocked the opening); outer-fence gap at gates near a corner produced a reversed piece across the opening; the cove footpath ended in a 2 m cut at the gate (now runs through to the south link)
 - 🟡 Rock outcrops reuse the crag mesh (faceted); bespoke sculpted rock assets would read better up close
 
+## Build 0.5: the final mission ✅ / 🟡
+- ✅ Island reshaped: ~650 m, base on a cliff-ringed plateau; cove → gorge A → cliff ledge → gorge B → Spruce Ridge forest → overlook → south-west postern (walkable route verified end to end with an automated walker before the gorge rocks and denser forest went in)
+- ✅ Config: dense `forests`, configurable road `shoulder`, sight-line clearings below the overlook (`SIGHTLINE_CLEARINGS`)
+- ✅ Sniper rifle (`gameplay/SniperRifle.ts`): scope with FOV-true mil-dot reticle, simulated rounds (gravity, wind, flight time), sway, breath hold, recoil, bolt cycle, magazine and reload, procedural rifle sounds
+- ✅ Guard deaths (fall animation, collider disabled), body discovery → alarm, `eliminate` objectives, kills and ammo saved in checkpoints
+- ✅ Touch: Scope / Zoom / Reload / Fire buttons
+- ✅ Operative rebuilt as an original scarred veteran (sculpted head, painted face map, cap, scarf, slung bolt-action rifle) with weary posture, free arm swing, a favoured leg and idle weight shifts and glances
+- ✅ Blizzard by default; extra close-in snow layer and bigger flakes in heavy weather
+- 🟡 No muzzle flash or impact puffs yet; there is no first-person rifle model in the scope view
+- 🟡 Guards don't react to near misses beyond the impact noise, and there's no suppressed-shot direction finding
+- 🟡 The face is a painted texture on a sculpted sphere, not an authored head; a rigged, scanned or sculpted GLB would be the next step
+
 ## Next: v0.4 Vertical-slice quality
 
 1. **Real-hardware performance pass.** Profile on mid-range and high-end GPUs. Tune shadow distance and cascades, vegetation density per quality, and LOD distances. Add per-instance tree LOD (impostors or billboards beyond about 300 m) and move vegetation cell building to a Web Worker.
