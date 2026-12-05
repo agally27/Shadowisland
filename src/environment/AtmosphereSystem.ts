@@ -159,6 +159,8 @@ export class AtmosphereSystem {
     u.uGround.value.set(t.skyGround);
     u.uSunGlow.value.set(t.sunGlow).multiplyScalar(w.fogMultiplier > 1.5 ? 0.3 : 1);
     u.uSunDir.value.copy(this.sunDirection);
+    // Snow cloud hides the sun's disc in heavy weather; a soft glow remains.
+    u.uSunDisc.value = THREE.MathUtils.clamp(1 - (w.fogMultiplier - 1) * 1.2, 0, 1);
     u.uStars.value = t.sunIntensity < 0.7 && w.fogMultiplier < 1.5 ? 1 : 0;
     u.uAurora.value = w.fogMultiplier < 1.5 ? t.aurora : 0;
     u.uCloudCover.value = Math.min(0.95, 0.35 + w.snowIntensity * 0.3 + (w.fogMultiplier - 1) * 0.2);

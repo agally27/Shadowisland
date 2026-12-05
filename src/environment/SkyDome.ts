@@ -12,6 +12,8 @@ export class SkyDome {
     uHorizon: { value: new THREE.Color() },
     uGround: { value: new THREE.Color() },
     uSunGlow: { value: new THREE.Color() },
+    /** Visibility of the sun's bright disc (0 in heavy snow: only a diffuse glow). */
+    uSunDisc: { value: 1 },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uStars: { value: 0 },
     uTime: { value: 0 },
@@ -39,6 +41,7 @@ export class SkyDome {
         uniform vec3 uHorizon;
         uniform vec3 uGround;
         uniform vec3 uSunGlow;
+        uniform float uSunDisc;
         uniform vec3 uSunDir;
         uniform float uStars;
         uniform float uTime;
@@ -63,7 +66,7 @@ export class SkyDome {
           vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.65, h), 0.7));
           col = mix(col, uGround, smoothstep(0.0, -0.12, h));
           float sun = max(dot(d, normalize(uSunDir)), 0.0);
-          col += uSunGlow * (pow(sun, 6.0) * 0.35 + pow(sun, 64.0) * 0.6) * smoothstep(-0.1, 0.05, h);
+          col += uSunGlow * (pow(sun, 6.0) * 0.35 + pow(sun, 64.0) * 0.6 * uSunDisc) * smoothstep(-0.1, 0.05, h);
           // Thin high cloud banding near the horizon.
           col *= 1.0 - 0.06 * sin(h * 60.0 + d.x * 4.0) * smoothstep(0.35, 0.05, h) * smoothstep(-0.02, 0.05, h);
           // Stratus / cumulus deck projected onto a high cloud plane.

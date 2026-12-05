@@ -308,7 +308,7 @@ export class Game {
     }
     for (const light of this.ai.searchlights) {
       const glow: GlowSource = {
-        position: new THREE.Vector3(), color: new THREE.Color(1.0, 0.95, 0.85).multiplyScalar(2.2), size: 2.2, direction: light.direction,
+        position: new THREE.Vector3(), color: new THREE.Color(1.0, 0.95, 0.85).multiplyScalar(1.4), size: 1.8, direction: light.direction,
       };
       this.lensGlows.push({ glow, light });
       out.push(glow);

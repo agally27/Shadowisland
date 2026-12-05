@@ -69,7 +69,7 @@ export class LightGlows {
           }
           if (aDir.w > 0.5) {
             float facing = max(dot(normalize(aDir.xyz), toCam / max(dist, 0.001)), 0.0);
-            bright *= 0.35 + 1.1 * pow(facing, 12.0);
+            bright *= 0.35 + 0.75 * pow(facing, 12.0);
           }
           // Fog spreads the halo and dims the core with distance.
           float spread = 1.0 + min(1.0, uFogDensity * dist * 1.6);
