@@ -34,6 +34,10 @@ import { TouchControls, isTouchDevice } from '../ui/TouchControls';
 import { FootprintSystem } from '../environment/Footprints';
 import { GroundMist } from '../environment/GroundMist';
 import { SteamSystem, type SteamEmitter } from '../environment/Steam';
+import { LightGlows, type GlowSource } from '../environment/LightGlows';
+import type { SnowLampSource } from '../environment/SnowLighting';
+import { Searchlight, BEAM_LENGTH, BEAM_HALF_ANGLE } from '../ai/Searchlight';
+import { QUALITY_LEVELS } from '../config/quality';
 
 export interface GameOptions {
   quality?: QualityLevel;
@@ -100,6 +104,13 @@ export class Game {
   private menuOrbit = 0;
   private lastLockLoss = 0;
   private lampPositions: THREE.Vector3[] = [];
+  /** Halos for lamps, beacons and searchlight lenses. */
+  glows!: LightGlows;
+  private readonly lensGlows: Array<{ glow: GlowSource; light: Searchlight }> = [];
+  /** Drift of the snow texture inside searchlight beams (integrated wind). */
+  private readonly beamDrift = new THREE.Vector3();
+  private lowFpsTime = 0;
+  private autoQualityCooldown = 0;
   private readonly spawnPosition = new THREE.Vector3();
   private spawnFacing = 0;
   frameCount = 0;
@@ -242,12 +253,26 @@ export class Game {
     });
     this.mission = new MissionSystem(FORTRESS_MISSION, this.events);
     this.mission.onCheckpoint = (id) => this.saveCheckpoint(id);
+    const snowLamps: SnowLampSource[] = [];
     for (const s of this.world.structures.values()) {
       for (const name of ['lamp', 'doorLamp']) {
         const a = s.anchors[name];
-        if (a) this.lampPositions.push(a.getWorldPosition(new THREE.Vector3()));
+        if (!a) continue;
+        const position = a.getWorldPosition(new THREE.Vector3());
+        this.lampPositions.push(position);
+        // Floodlight masts throw light much further into the snow than door lamps.
+        const flood = s.placement.type === 'floodMast' || s.placement.type === 'lightTrailer';
+        snowLamps.push(flood
+          ? { position, radius: 20, color: new THREE.Color(1.0, 0.9, 0.75).multiplyScalar(1.5) }
+          : { position, radius: 8, color: new THREE.Color(1.0, 0.78, 0.5).multiplyScalar(1.1) });
       }
     }
+    this.atmosphere.snowLighting.setSources(this.ai.searchlights, snowLamps);
+    this.atmosphere.snowLighting.setBeamShape(BEAM_LENGTH, BEAM_HALF_ANGLE);
+    this.atmosphere.setGround((x, z) => Math.max(this.world.sampler.heightAt(x, z), 0));
+    this.atmosphere.setObstacles(this.world.windObstacles);
+    this.glows = new LightGlows(this.buildGlowSources());
+    this.scene.add(this.glows.mesh);
 
     this.applySettings(this.settings.get(), true);
     this.settings.subscribe((next) => this.applySettings(next, false));
@@ -257,7 +282,7 @@ export class Game {
     this.physics.step(1 / 60);
     this.updateMenuCamera(0);
     this.world.update(0, 0, this.camera.position, this.player.position);
-    this.atmosphere.update(0, this.camera, this.player.position);
+    this.atmosphere.update(0, 0, this.camera, this.player.position);
     await this.pipeline.precompile();
 
     await progress(1, 'Ready');
@@ -268,6 +293,47 @@ export class Game {
     this.loop = new GameLoop((dt, t) => this.frame(dt, t));
     if (!this.options.capture) this.loop.start();
     installDebugApi(this);
+  }
+
+  private buildGlowSources(): GlowSource[] {
+    const out: GlowSource[] = [];
+    const warm = new THREE.Color(1.0, 0.8, 0.56).multiplyScalar(1.5);
+    const red = new THREE.Color(1.0, 0.1, 0.05).multiplyScalar(2.4);
+    let beacon = 0;
+    for (const e of this.world.lightEmitters) {
+      // One halo per fixture: skip bulbs right next to one already added.
+      if (out.some((o) => o.position.distanceToSquared(e.position) < 0.5 * 0.5)) continue;
+      if (e.kind === 'beacon') out.push({ position: e.position, color: red, size: 1.1, blink: (beacon++ * 0.37) % 1 });
+      else out.push({ position: e.position, color: warm, size: THREE.MathUtils.clamp(0.7 + e.radius * 4, 0.8, 2.6) });
+    }
+    for (const light of this.ai.searchlights) {
+      const glow: GlowSource = {
+        position: new THREE.Vector3(), color: new THREE.Color(1.0, 0.95, 0.85).multiplyScalar(2.2), size: 2.2, direction: light.direction,
+      };
+      this.lensGlows.push({ glow, light });
+      out.push(glow);
+    }
+    return out;
+  }
+
+  /**
+   * Automatic quality fallback: if the frame rate stays below 28 fps for five
+   * seconds of play, drop one quality level (never below Low). Off in tests.
+   */
+  private updateAutoQuality(dt: number): void {
+    const s = this.settings.get();
+    if (!s.autoQuality || this.options.test || this.state !== 'playing') return;
+    this.autoQualityCooldown = Math.max(0, this.autoQualityCooldown - dt);
+    const fps = this.perf.latest.fps;
+    this.lowFpsTime = fps > 0 && fps < 28 ? this.lowFpsTime + dt : Math.max(0, this.lowFpsTime - dt * 2);
+    const level = QUALITY_LEVELS.indexOf(s.quality);
+    if (this.lowFpsTime > 5 && this.autoQualityCooldown <= 0 && level > 0) {
+      const next = QUALITY_LEVELS[level - 1]!;
+      this.lowFpsTime = 0;
+      this.autoQualityCooldown = 20;
+      this.settings.update({ quality: next });
+      this.events.emit('mission:message', { text: `Graphics lowered to ${QUALITY_PRESETS[next].label} to keep the frame rate up.`, tone: 'info' });
+    }
   }
 
   // ---------------------------------------------------------------- settings
@@ -286,6 +352,7 @@ export class Game {
     const lightsOn = this.atmosphere.artificialLights;
     this.materials.setArtificialLights(lightsOn);
     for (const sl of this.ai.searchlights) sl.setEnabled(lightsOn);
+    this.glows.setLevel(lightsOn && quality.lightGlows ? 1 : 0);
     this.sector.setIndustrialLightLevel(lightsOn ? this.atmosphere.timeOfDay.industrialLight : 0);
     this.sector.setTorches(lightsOn && this.atmosphere.timeOfDay.sunIntensity < 2.3);
     const t = this.atmosphere.timeOfDay;
@@ -586,6 +653,19 @@ export class Game {
     }
   }
 
+  /** Searchlight beam atmosphere and lens halos follow the weather each frame. */
+  private updateWeatherEffects(dt: number): void {
+    const w = this.atmosphere.windNow;
+    const weather = this.atmosphere.weather;
+    this.beamDrift.x += w.x * dt;
+    this.beamDrift.z += w.y * dt;
+    this.beamDrift.y -= weather.fallSpeed * dt;
+    const heavy = (weather.snowIntensity - 0.4) / 1.9 + this.atmosphere.gust * 0.3;
+    Searchlight.updateAtmosphere(this.time, this.atmosphere.fog.density, heavy, this.beamDrift);
+    for (const { glow, light } of this.lensGlows) glow.position.copy(light.origin).addScaledVector(light.direction, 0.35);
+    this.glows.update(this.time, this.atmosphere.fog.density);
+  }
+
   /** Advance exactly one frame with a fixed delta (capture mode). */
   stepFrame(dt: number): void {
     this.captureTime += dt;
@@ -633,10 +713,11 @@ export class Game {
     if (this.state !== 'paused') {
       const focus = playing ? this.player.position : this.camera.position;
       this.world.update(dt, this.time, this.camera.position, this.player.position);
-      this.atmosphere.update(this.time, this.camera, focus);
+      this.atmosphere.update(this.time, dt, this.camera, focus);
+      this.updateWeatherEffects(dt);
       this.footprints.update(this.time);
-      this.mist.update(dt, this.camera.position, this.atmosphere.windVector);
-      this.steam.update(this.time, this.atmosphere.windVector);
+      this.mist.update(dt, this.camera.position, this.atmosphere.windNow, this.atmosphere.gust);
+      this.steam.update(this.time, this.atmosphere.windNow);
     }
     this.audio.update(dt);
 
@@ -652,6 +733,7 @@ export class Game {
       if (this.rifle.scoped) this.updateScopeHud();
     }
 
+    this.updateAutoQuality(dt);
     const simMs = performance.now() - cpuStart;
     this.simMsAvg = this.simMsAvg * 0.9 + simMs * 0.1;
     if (this.renderEnabled) this.pipeline.render(time);

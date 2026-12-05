@@ -60,6 +60,7 @@ class StructureZoneProvider implements ZoneContentProvider {
     private readonly placements: readonly StructurePlacement[],
     private readonly builder: StructureBuilder,
     private readonly parent: THREE.Object3D,
+    private readonly beforeBatch: (group: THREE.Group) => void = () => {},
   ) {}
 
   async load(): Promise<void> {
@@ -67,6 +68,7 @@ class StructureZoneProvider implements ZoneContentProvider {
     group.name = `zone:${this.zoneId}`;
     this.parent.add(group);
     this.built = await this.builder.build(this.zone, this.placements, group);
+    this.beforeBatch(group);
     const stats = batchStatic(group, this.zoneId);
     this.drawCallsBefore = stats.before;
     this.drawCallsAfter = stats.after;
@@ -87,6 +89,10 @@ export class World {
   readonly zones: ZoneManager;
   readonly collision: TerrainColliderStreamer;
   readonly structures = new Map<string, BuiltStructure>();
+  /** Lamp bulbs and red beacons found in the built structures (for glows and lit snow). */
+  readonly lightEmitters: Array<{ position: THREE.Vector3; kind: 'lamp' | 'beacon'; radius: number }> = [];
+  /** Building-sized structures (xz centre, radius) that make wind-blown snow eddy. */
+  readonly windObstacles: Array<{ x: number; z: number; r: number }> = [];
   readonly playableZone: ZoneConfig = getZone('fortress');
   debrisCount = 0;
   private readonly providers: StructureZoneProvider[] = [];
@@ -120,12 +126,41 @@ export class World {
 
     const playableBuilder = new StructureBuilder(this.sampler, deps.physics, deps.materials, deps.assets, ISLAND_CONFIG.seed);
     const add = (zoneId: string, placements: readonly StructurePlacement[], builder: StructureBuilder) => {
-      const p = new StructureZoneProvider(zoneId, getZone(zoneId), placements, builder, this.group);
+      const p = new StructureZoneProvider(zoneId, getZone(zoneId), placements, builder, this.group, (g) => this.collectEmitters(g));
       this.providers.push(p);
       this.zones.register(p);
     };
     // The fortress: walls, fence, towers, gates, buildings and the valley rocks.
     add('fortress', FORTRESS_STRUCTURES, playableBuilder);
+  }
+
+  /** Record emissive bulbs and beacons before static batching merges them away. */
+  private collectEmitters(group: THREE.Group): void {
+    const bulb = this.deps.materials.get('lampBulb');
+    const beacon = this.deps.materials.get('redBeacon');
+    group.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const size = new THREE.Vector3();
+    for (const root of group.children) {
+      box.setFromObject(root);
+      if (box.isEmpty()) continue;
+      box.getSize(size);
+      const r = Math.max(size.x, size.z) / 2;
+      // Buildings, towers, vehicles: not long walls/fences, not small clutter.
+      if (r < 2 || r > 16 || size.y < 2.5) continue;
+      const c = box.getCenter(new THREE.Vector3());
+      this.windObstacles.push({ x: c.x, z: c.z, r });
+    }
+    const sphere = new THREE.Sphere();
+    group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (mesh.material !== bulb && mesh.material !== beacon)) return;
+      mesh.geometry.computeBoundingSphere();
+      sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld);
+      // Tiny indicator LEDs (door panels) are not worth a halo.
+      if (sphere.radius < 0.05) return;
+      this.lightEmitters.push({ position: sphere.center.clone(), kind: mesh.material === bulb ? 'lamp' : 'beacon', radius: sphere.radius });
+    });
   }
 
   /** Build everything needed before play, reporting progress 0..1. */

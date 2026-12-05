@@ -5,23 +5,43 @@ import type { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { VisionSensor, type VisionTarget } from './perception/Perception';
 import { dampAngle } from '../utils/math';
 
-const BEAM_LENGTH = 75;
-const BEAM_HALF_ANGLE = THREE.MathUtils.degToRad(6.5);
+export const BEAM_LENGTH = 75;
+export const BEAM_HALF_ANGLE = THREE.MathUtils.degToRad(6.5);
 
-function beamMaterial(): THREE.ShaderMaterial {
+/**
+ * Uniforms shared by every beam: fog, snow heaviness and the drift of the
+ * snow texture inside the beams. Updated once per frame (`Searchlight.updateAtmosphere`).
+ */
+const BEAM_UNIFORMS = {
+  uTime: { value: 0 },
+  uFogDensity: { value: 0.003 },
+  /** 0 clear air .. 1 blizzard: beams get softer and wider, the halo stronger. */
+  uHeavy: { value: 0.5 },
+  uDrift: { value: new THREE.Vector3() },
+};
+
+function beamMaterial(halo: boolean, detail: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: { uColor: { value: new THREE.Color(0xfff1d6) }, uIntensity: { value: 0.6 } },
+    defines: { ...(halo ? { HALO: 1 } : {}), ...(detail ? { DETAIL: 1 } : {}) },
+    uniforms: {
+      uColor: { value: new THREE.Color(0xfff1d6) },
+      uIntensity: { value: halo ? 0.16 : 0.55 },
+      ...BEAM_UNIFORMS,
+    },
     vertexShader: /* glsl */ `
       varying float vAlong;
       varying vec3 vNormalV;
       varying vec3 vViewDir;
+      varying vec3 vWorld;
       void main() {
         vAlong = uv.y;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        vec4 mv = viewMatrix * world;
         vNormalV = normalize(normalMatrix * normal);
         vViewDir = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
@@ -30,15 +50,46 @@ function beamMaterial(): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform float uIntensity;
+      uniform float uTime;
+      uniform float uFogDensity;
+      uniform float uHeavy;
+      uniform vec3 uDrift;
       varying float vAlong;
       varying vec3 vNormalV;
       varying vec3 vViewDir;
+      varying vec3 vWorld;
+      float hash(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float noise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+      }
       void main() {
-        // uv.y = 1 at the lamp, 0 at the far end.
-        float along = pow(vAlong, 1.3);
-        // Soft edges: brightest where the view ray crosses the cone's thickest part.
-        float rim = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 0.9);
+        // uv.y = 1 at the lamp, 0 at the far end: light thins out with distance.
+        float along = pow(vAlong, mix(1.3, 1.7, uHeavy));
+        // Brightest where the view ray crosses the most lit air; softer edges in heavy snow.
+        float rim = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), mix(1.1, 0.6, uHeavy));
         float a = along * rim * uIntensity;
+        #ifdef HALO
+          a *= 0.4 + uHeavy;
+        #else
+          a *= 1.0 - uHeavy * 0.25;
+        #endif
+        #ifdef DETAIL
+          // Snow drifting through the beam: uneven, moving density, not a solid cone.
+          vec3 q = vWorld - uDrift;
+          float n = noise(q * 0.55) * 0.65 + noise(q * 1.9 + vec3(0.0, uTime * 0.6, 0.0)) * 0.35;
+          a *= 0.45 + n * 1.1;
+        #endif
+        // Atmospheric extinction between the beam and the viewer.
+        float dist = distance(cameraPosition, vWorld);
+        a *= mix(1.0, exp(-uFogDensity * dist * 1.1), 0.85);
         gl_FragColor = vec4(uColor * a, a);
       }
     `,
@@ -54,12 +105,22 @@ export class Searchlight {
   readonly head = new THREE.Group();
   readonly lampWorld = new THREE.Vector3();
   private readonly beam: THREE.Mesh;
+  private readonly halo: THREE.Mesh | null;
   private readonly spot: THREE.Mesh;
   private readonly light: THREE.SpotLight | null;
   private readonly sensor: VisionSensor;
   private yaw: number;
-  private readonly pitch: number;
+  private pitch: number;
+  private readonly basePitch: number;
   private time = Math.random() * 10;
+  // Sweep state: travel to a target bearing, sometimes pause, pick the next.
+  private sweepTarget: number;
+  private sweepSide = Math.random() < 0.5 ? 1 : -1;
+  private pause = 0;
+  private yawVel = 0;
+  private pitchTarget: number;
+  /** Per-light speed variation so towers never sweep in step. */
+  private readonly rate = 0.75 + Math.random() * 0.5;
   private trackTimer = 0;
   private enabled = true;
   /** 0..1 how strongly the player is currently lit by this beam. */
@@ -74,11 +135,13 @@ export class Searchlight {
     private readonly physics: PhysicsWorld,
     useSpotLight: boolean,
     scene: THREE.Scene,
+    beamDetail = true,
   ) {
     this.id = cfg.id;
     mount.getWorldPosition(this.lampWorld);
     this.yaw = -THREE.MathUtils.degToRad(cfg.sweepCenterDeg);
-    this.pitch = THREE.MathUtils.degToRad(cfg.pitchDeg);
+    this.pitch = this.basePitch = this.pitchTarget = THREE.MathUtils.degToRad(cfg.pitchDeg);
+    this.sweepTarget = this.yaw;
     this.head.position.copy(this.lampWorld);
     this.head.userData['dynamic'] = true;
 
@@ -95,11 +158,24 @@ export class Searchlight {
     const cone = new THREE.CylinderGeometry(0.28, radius, BEAM_LENGTH, 24, 1, true);
     cone.translate(0, -BEAM_LENGTH / 2, 0);
     cone.rotateX(Math.PI / 2); // extend along -Z
-    this.beam = new THREE.Mesh(cone, beamMaterial());
+    this.beam = new THREE.Mesh(cone, beamMaterial(false, beamDetail));
     this.beam.position.z = -0.3;
     this.beam.renderOrder = 5;
     this.beam.frustumCulled = false;
     this.head.add(this.beam);
+    if (beamDetail) {
+      // Wider, faint scatter cone: light thrown sideways by dense snow.
+      const haloCone = new THREE.CylinderGeometry(0.5, radius * 2.3, BEAM_LENGTH * 0.8, 20, 1, true);
+      haloCone.translate(0, -BEAM_LENGTH * 0.4, 0);
+      haloCone.rotateX(Math.PI / 2);
+      this.halo = new THREE.Mesh(haloCone, beamMaterial(true, true));
+      this.halo.position.z = -0.3;
+      this.halo.renderOrder = 4;
+      this.halo.frustumCulled = false;
+      this.head.add(this.halo);
+    } else {
+      this.halo = null;
+    }
 
     this.spot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), materials.lightPool().clone());
     const spotMat = this.spot.material as THREE.MeshBasicMaterial;
@@ -124,9 +200,32 @@ export class Searchlight {
     this.applyOrientation();
   }
 
+  /** Lamp position (beam origin) for lighting the snow. */
+  get origin(): THREE.Vector3 {
+    return this.lampWorld;
+  }
+
+  /** Beam strength for lighting the snow (0 = off). */
+  get strength(): number {
+    return this.enabled ? 1 : 0;
+  }
+
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  /** Shared beam atmosphere: fog density, snow heaviness 0..1, snow drift offset. */
+  static updateAtmosphere(time: number, fogDensity: number, heavy: number, drift: THREE.Vector3): void {
+    BEAM_UNIFORMS.uTime.value = time;
+    BEAM_UNIFORMS.uFogDensity.value = fogDensity;
+    BEAM_UNIFORMS.uHeavy.value = THREE.MathUtils.clamp(heavy, 0, 1);
+    BEAM_UNIFORMS.uDrift.value.copy(drift);
+  }
+
   setEnabled(on: boolean): void {
     this.enabled = on;
     this.beam.visible = on;
+    if (this.halo) this.halo.visible = on;
     this.spot.visible = on;
     if (this.light) this.light.visible = on;
   }
@@ -152,10 +251,7 @@ export class Searchlight {
       const desired = Math.atan2(-(p.x - this.lampWorld.x), -(p.z - this.lampWorld.z));
       this.yaw = dampAngle(this.yaw, desired, 3, dt);
     } else {
-      const center = -THREE.MathUtils.degToRad(this.cfg.sweepCenterDeg);
-      const range = THREE.MathUtils.degToRad(this.cfg.sweepRangeDeg) / 2;
-      const desired = center + Math.sin(this.time * this.cfg.sweepSpeed * 2) * range;
-      this.yaw = dampAngle(this.yaw, desired, 2, dt);
+      this.sweep(dt);
     }
     // When tracking, aim pitch at the target's feet; otherwise the configured pitch.
     this.applyOrientation();
@@ -197,6 +293,39 @@ export class Searchlight {
       if (this.trackTimer <= 0) this.tracking = false;
     }
     return false;
+  }
+
+  /**
+   * Patrol sweep: travel to a bearing inside the arc with eased acceleration,
+   * often pause there as if the operator is looking, then pick the next one
+   * (usually the far side, sometimes a closer check). Pitch shifts a little
+   * per leg so the beam reaches different distances.
+   */
+  private sweep(dt: number): void {
+    const center = -THREE.MathUtils.degToRad(this.cfg.sweepCenterDeg);
+    const half = THREE.MathUtils.degToRad(this.cfg.sweepRangeDeg) / 2;
+    if (this.pause > 0) {
+      this.pause -= dt;
+      this.yawVel *= Math.exp(-6 * dt);
+    } else {
+      let diff = this.sweepTarget - this.yaw;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      // Same peak angular speed as the old sinusoidal sweep, varied per light.
+      const maxSpeed = half * this.cfg.sweepSpeed * 2 * this.rate;
+      const desired = Math.sign(diff) * Math.min(maxSpeed, Math.abs(diff) * 1.4 + 0.01);
+      this.yawVel += (desired - this.yawVel) * (1 - Math.exp(-2.5 * dt));
+      if (Math.abs(diff) < 0.012) {
+        this.sweepSide = -this.sweepSide;
+        const check = Math.random() < 0.2;
+        this.sweepTarget = check
+          ? center + (Math.random() - 0.5) * half
+          : center + this.sweepSide * half * (0.55 + Math.random() * 0.45);
+        this.pause = Math.random() < 0.55 ? 0.6 + Math.random() * 2.2 : 0;
+        this.pitchTarget = this.basePitch + THREE.MathUtils.degToRad((Math.random() - 0.5) * 6);
+      }
+    }
+    this.yaw += this.yawVel * dt;
+    this.pitch += (this.pitchTarget - this.pitch) * (1 - Math.exp(-0.8 * dt));
   }
 
   reset(): void {

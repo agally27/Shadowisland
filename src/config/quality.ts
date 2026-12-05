@@ -13,6 +13,16 @@ export interface QualityPreset {
   bloom: boolean;
   ambientOcclusion: boolean;
   snowParticles: number;
+  /** Ground-hugging blowing-snow particles. */
+  blowingSnowParticles: number;
+  /** Fast flakes smear into motion streaks (gusts). */
+  snowStreaks: boolean;
+  /** Lamps (nearest to the camera) that light falling snow; beams always do. */
+  snowLightLamps: number;
+  /** Soft halos around lamps and searchlight lenses, blinking beacons. */
+  lightGlows: boolean;
+  /** Searchlight beams with drifting snow texture and a wide scatter halo. */
+  beamDetail: boolean;
   /** Multiplier applied to terrain LOD switch distances. */
   terrainLodScale: number;
   vegetationDistance: number;
@@ -38,6 +48,11 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     bloom: false,
     ambientOcclusion: false,
     snowParticles: 2000,
+    blowingSnowParticles: 800,
+    snowStreaks: false,
+    snowLightLamps: 3,
+    lightGlows: true,
+    beamDetail: false,
     terrainLodScale: 0.6,
     vegetationDistance: 320,
     vegetationHighDetailDistance: 70,
@@ -58,6 +73,11 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     bloom: true,
     ambientOcclusion: false,
     snowParticles: 6000,
+    blowingSnowParticles: 1600,
+    snowStreaks: true,
+    snowLightLamps: 6,
+    lightGlows: true,
+    beamDetail: true,
     terrainLodScale: 0.85,
     vegetationDistance: 650,
     vegetationHighDetailDistance: 110,
@@ -78,6 +98,11 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     bloom: true,
     ambientOcclusion: false,
     snowParticles: 10000,
+    blowingSnowParticles: 2600,
+    snowStreaks: true,
+    snowLightLamps: 10,
+    lightGlows: true,
+    beamDetail: true,
     terrainLodScale: 1,
     vegetationDistance: 900,
     vegetationHighDetailDistance: 150,
@@ -98,6 +123,11 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     bloom: true,
     ambientOcclusion: true,
     snowParticles: 16000,
+    blowingSnowParticles: 4000,
+    snowStreaks: true,
+    snowLightLamps: 10,
+    lightGlows: true,
+    beamDetail: true,
     terrainLodScale: 1.3,
     vegetationDistance: 1200,
     vegetationHighDetailDistance: 200,

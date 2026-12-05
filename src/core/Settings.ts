@@ -14,6 +14,8 @@ export interface GameSettings {
   showControls: boolean;
   timeOfDay: TimeOfDayId;
   weather: WeatherId;
+  /** Drop quality automatically when the frame rate stays low. */
+  autoQuality: boolean;
 }
 
 const STORAGE_KEY = 'shadow-island.settings.v3';
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showControls: true,
   timeOfDay: 'dusk',
   weather: 'blizzard',
+  autoQuality: true,
 };
 
 function sanitize(raw: Partial<GameSettings>): GameSettings {

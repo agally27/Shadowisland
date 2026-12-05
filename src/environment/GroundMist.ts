@@ -26,7 +26,7 @@ function mistTexture(): THREE.Texture {
 }
 
 /**
- * Low-lying ground mist: large soft billboards that hug the terrain around
+ * Low-lying ground mist and spindrift: large soft billboards that hug the terrain around
  * the camera, drift with the wind and fade at the bottom edge (no hard ground
  * intersection), near the camera and into the fog. Density per time of day.
  */
@@ -49,6 +49,7 @@ export class GroundMist {
         uMap: { value: mistTexture() },
         uColor: { value: new THREE.Color(0xbfcad6) },
         uDensity: { value: 0.5 },
+        uGust: { value: 0 },
         uFogColor: { value: new THREE.Color() },
         uFogDensity: { value: 0.002 },
       },
@@ -72,6 +73,7 @@ export class GroundMist {
         uniform sampler2D uMap;
         uniform vec3 uColor;
         uniform float uDensity;
+        uniform float uGust;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
         varying vec2 vUv;
@@ -81,7 +83,8 @@ export class GroundMist {
           a *= smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y)); // soft base and top
           a *= smoothstep(4.0, 16.0, vDist);                                       // clear near the camera
           float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDist * vDist);
-          a *= uDensity * (1.0 - fog * 0.6);
+          // Gusts lift loose snow: the low layer thickens while one passes.
+          a *= uDensity * (1.0 + uGust * 0.8) * (1.0 - fog * 0.6);
           if (a < 0.004) discard;
           gl_FragColor = vec4(mix(uColor, uFogColor, fog), a);
           #include <colorspace_fragment>
@@ -116,14 +119,17 @@ export class GroundMist {
     this.positions[i]!.set(x, Math.max(h, 0) - 0.6 + Math.random() * 1.2, z);
   }
 
-  update(dt: number, camera: THREE.Vector3, wind: THREE.Vector2): void {
+  update(dt: number, camera: THREE.Vector3, wind: THREE.Vector2, gust = 0): void {
     if (!this.mesh.visible) return;
+    this.material.uniforms['uGust']!.value = gust;
+    // Low blowing snow travels with the wind, much faster in a gust.
+    const drift = 0.3 + gust * 0.5;
     const arr = this.offsets.array as Float32Array;
     for (let i = 0; i < COUNT; i++) {
       const p = this.positions[i]!;
       if (p.x > 1e5) this.respawn(i, camera.x, camera.z, true);
-      p.x += wind.x * 0.25 * dt;
-      p.z += wind.y * 0.25 * dt;
+      p.x += wind.x * drift * dt;
+      p.z += wind.y * drift * dt;
       if (Math.hypot(p.x - camera.x, p.z - camera.z) > RADIUS) this.respawn(i, camera.x, camera.z, false);
       arr[i * 4] = p.x;
       arr[i * 4 + 1] = p.y;

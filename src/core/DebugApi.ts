@@ -26,6 +26,10 @@ export interface ShadowIslandDebugApi {
   objectives(): { index: number; complete: boolean; capture: number; capturing: boolean };
   /** Terrain height at a world point. */
   ground(x: number, z: number): number;
+  /** Current wind (m/s incl. gusts), gust 0..1, steady wind, fog density. */
+  weather(): { wind: [number, number]; gust: number; prevailing: [number, number]; fog: number; snowLights: number; snowBeams: number; glows: number };
+  /** Start a wind gust now (peak 0..1). */
+  forceGust(peak?: number): void;
   inventory(): string[];
   renderInfo(): { calls: number; triangles: number; fps: number; frameMs: number; simMs: number };
   structures(): string[];
@@ -122,6 +126,15 @@ export function installDebugApi(game: Game): void {
       capture: game.mission.captureProgress, capturing: game.mission.capturing,
     }),
     ground: (x, z) => game.world.groundHeight(x, z),
+    weather: () => {
+      const a = game.atmosphere;
+      const u = a.snowLighting.uniforms;
+      return {
+        wind: [a.windNow.x, a.windNow.y], gust: a.gust, prevailing: [a.windVector.x, a.windVector.y], fog: a.fog.density,
+        snowLights: u.uLampCount.value, snowBeams: u.uBeamCount.value, glows: game.glows.mesh.visible ? game.glows.mesh.count : 0,
+      };
+    },
+    forceGust: (peak = 1) => game.atmosphere.wind.forceGust(peak),
     inventory: () => game.inventory.list().map((i) => i.id),
     renderInfo: () => ({
       calls: game.perf.latest.drawCalls,

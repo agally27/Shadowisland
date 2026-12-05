@@ -123,7 +123,7 @@ export class FortressSector {
         console.warn(`[Sector] searchlight ${cfg.id}: tower ${cfg.towerId} not found`);
         continue;
       }
-      ai.searchlights.push(new Searchlight(cfg, mount, materials, physics, realSpot, scene));
+      ai.searchlights.push(new Searchlight(cfg, mount, materials, physics, realSpot, scene, quality.beamDetail));
     }
 
     for (const cfg of FORTRESS_CAMERAS) {

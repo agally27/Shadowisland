@@ -20,6 +20,7 @@ export class SettingsPanel {
     this.select(panel, 'Time of day', 'timeOfDay', Object.entries(TIME_OF_DAY_PRESETS).map(([k, v]) => [k, v.label]));
     this.select(panel, 'Weather', 'weather', Object.entries(WEATHER_PRESETS).map(([k, v]) => [k, v.label]));
     this.range(panel, 'Field of view', 'fov', 50, 90, 1);
+    this.check(panel, 'Lower quality automatically if slow', 'autoQuality');
     this.check(panel, 'Performance overlay', 'showPerformance');
 
     el('h3', '', 'Controls', panel);
