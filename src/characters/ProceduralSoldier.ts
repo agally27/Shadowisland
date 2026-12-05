@@ -133,11 +133,26 @@ function bone(parent: THREE.Object3D, x: number, y: number, z: number): THREE.Bo
  * material (rigid 100% weights): a soldier is ~9 draw calls, with a genuine
  * skeleton — the same structure an authored rigged GLB provides.
  */
+/** Distance (m) around a joint over which skin blends between the two bones. */
+const JOINT_RADIUS = 0.085;
+
 function skinRig(root: THREE.Group): void {
   root.updateMatrixWorld(true);
   const bones: THREE.Bone[] = [];
   root.traverse((o) => {
     if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone);
+  });
+  // Joint table: for each bone, the joints it shares with its parent and children.
+  const v = new THREE.Vector3();
+  const jointsOf = bones.map((b) => {
+    const list: Array<{ bone: number; at: THREE.Vector3; radius: number }> = [];
+    const pi = bones.indexOf(b.parent as THREE.Bone);
+    if (pi >= 0) list.push({ bone: pi, at: b.getWorldPosition(new THREE.Vector3()), radius: JOINT_RADIUS });
+    for (const c of b.children) {
+      const ci = bones.indexOf(c as THREE.Bone);
+      if (ci >= 0) list.push({ bone: ci, at: (c as THREE.Bone).getWorldPosition(new THREE.Vector3()), radius: JOINT_RADIUS });
+    }
+    return list;
   });
   const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const parts: THREE.Mesh[] = [];
@@ -153,9 +168,30 @@ function skinRig(root: THREE.Group): void {
     const n = geo.attributes['position']!.count;
     const skinIndex = new Uint16Array(n * 4);
     const skinWeight = new Float32Array(n * 4);
+    // Soft joints: vertices near a joint (this bone's origin, or a child
+    // bone's origin) share weight with the bone across that joint, so knees,
+    // hips, shoulders and the waist bend like flesh instead of hinging.
+    const joints = jointsOf[boneIndex]!;
+    const pos = geo.attributes['position'] as THREE.BufferAttribute;
     for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i);
+      let other = -1;
+      let w = 0;
+      for (const j of joints) {
+        const d = v.distanceTo(j.at);
+        if (d >= j.radius) continue;
+        const wj = 0.5 * (1 - smoothstep(0, j.radius, d));
+        if (wj > w) {
+          w = wj;
+          other = j.bone;
+        }
+      }
       skinIndex[i * 4] = boneIndex;
-      skinWeight[i * 4] = 1;
+      skinWeight[i * 4] = 1 - w;
+      if (other >= 0) {
+        skinIndex[i * 4 + 1] = other;
+        skinWeight[i * 4 + 1] = w;
+      }
     }
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
     geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
@@ -397,6 +433,9 @@ class SoldierAnimator implements CharacterAnimator {
   private shiftTarget = 1;
   private shiftTimer = 5;
   private idle = 0;
+  private pelvisDrop = 0;
+  private sway = 0;
+  private list = 0;
 
   /**
    * `veteran`: the operative. Weary, rounded posture; carries the rifle in the
@@ -438,47 +477,95 @@ class SoldierAnimator implements CharacterAnimator {
     this.phase = (this.phase + (v / cycle) * Math.PI * 2 * dt) % (Math.PI * 2);
     const p = this.phase;
 
-    // Legs.
-    const hipAmp = (0.42 + run * 0.4) * move * (1 - this.crouch * 0.35);
-    const kneeAmp = (1.0 + run * 0.65) * move;
+    // Legs: a biomechanical gait per leg (t = 0 at heel strike).
+    //  - stance (fraction S): the planted foot sweeps back at ground speed (hip
+    //    angle linear), the knee takes a small loading flex, the heel lifts
+    //    late and the foot rolls onto the toe;
+    //  - swing: the knee folds (main flex peak), the foot clears and the leg
+    //    reaches forward, toes up, for the next heel strike.
+    const S = THREE.MathUtils.lerp(0.6, 0.38, run);
+    const LEG = 0.88;
+    const amp = Math.asin(Math.min(0.85, (S * cycle) / (2 * LEG))) * move * (1 - this.crouch * 0.35);
     const crouchHip = this.crouch * 1.15;
     const crouchKnee = this.crouch * 2.0;
-    const legPose = (ph: number, thigh: THREE.Bone, knee: THREE.Bone, foot: THREE.Bone, airTuck: number, stride = 1, rest = 0) => {
-      const hip = Math.sin(ph) * hipAmp * stride + run * 0.12 + rest;
-      const swing = Math.max(0, Math.cos(ph - 0.35));
-      const kneeFlex = 0.08 * move + Math.pow(swing, 1.4) * kneeAmp;
-      const toeOff = Math.max(0, -Math.sin(ph)) * Math.max(0, -Math.cos(ph)) * 0.9 * move;
-      thigh.rotation.set(hip + crouchHip + airTuck * 0.7, 0, 0);
-      knee.rotation.x = -(kneeFlex + crouchKnee + airTuck * 1.1);
-      // Keep the sole roughly level, then roll onto the toe at push-off.
-      foot.rotation.x = -(thigh.rotation.x + knee.rotation.x) * 0.85 + toeOff;
+    const legPose = (t: number, thigh: THREE.Bone, knee: THREE.Bone, foot: THREE.Bone, airTuck: number, stride = 1, rest = 0) => {
+      const a = amp * stride;
+      let hip: number;
+      let flex: number;
+      let footAbs: number;
+      if (t < S) {
+        const u = t / S;
+        hip = a * (1 - 2 * u);
+        flex = (0.22 + run * 0.4) * Math.exp(-(((u - 0.2) / 0.13) ** 2)) * move;
+        // Heel strike toes-up → foot flat → heel rise and roll to the toe.
+        footAbs = u < 0.14 ? 0.22 * (1 - u / 0.14) : u > 0.62 ? -0.6 * ((u - 0.62) / 0.38) ** 1.6 : 0;
+        // Knee starts to fold before toe-off.
+        flex += (0.35 + run * 0.3) * smoothstep(0.7, 1, u) * move;
+      } else {
+        const u = (t - S) / (1 - S);
+        hip = -a + 2 * a * (u * u * (3 - 2 * u));
+        flex = ((0.35 + run * 0.3) + ((1.05 + run * 0.9) - (0.35 + run * 0.3)) * Math.sin(Math.PI * Math.min(1, u * 1.35))) * (u < 0.74 ? 1 : (1 - u) / 0.26);
+        flex *= move;
+        footAbs = u < 0.35 ? -0.6 + 0.75 * smoothstep(0, 0.35, u) : 0.15 + 0.07 * smoothstep(0.7, 1, u);
+        footAbs *= Math.max(0.3, move);
+      }
+      hip += 0.05 * move + run * 0.1 + rest + crouchHip + airTuck * 0.7;
+      const kneeX = -(0.04 + flex + crouchKnee + airTuck * 1.1);
+      thigh.rotation.set(hip, 0, 0);
+      knee.rotation.x = kneeX;
+      // Absolute foot pitch = thigh + knee + ankle (same axis): solve the ankle.
+      foot.rotation.x = footAbs * move + (1 - move) * 0 - hip - kneeX;
+      foot.rotation.y = 0;
+      return { hip: hip - crouchHip, stance: t < S, vertical: 0.44 * Math.cos(hip) + 0.45 * Math.cos(hip + kneeX) };
     };
+    // Gait parameter: the left heel strikes when its leg is furthest forward.
+    const tL = (((p / (Math.PI * 2) - 0.25) % 1) + 1) % 1;
+    const tR = (tL + 0.5) % 1;
     // Weight shift: the unweighted leg relaxes with a slightly bent knee.
     const relaxL = Math.max(0, this.shift) * 0.12;
     const relaxR = Math.max(0, -this.shift) * 0.12;
-    legPose(p, r.thighL, r.kneeL, r.footL, this.air, 1, -relaxL * 0.4);
+    const gl = legPose(tL, r.thighL, r.kneeL, r.footL, this.air, 1, -relaxL * 0.4);
     r.kneeL.rotation.x -= relaxL * 1.6;
-    legPose(p + Math.PI, r.thighR, r.kneeR, r.footR, this.air * 0.4, 1 - vet * 0.12, -relaxR * 0.4);
+    r.footL.rotation.x += relaxL * 1.6 + relaxL * 0.4;
+    // Veteran: the right (old wound) stride is a little shorter.
+    const gr = legPose(tR, r.thighR, r.kneeR, r.footR, this.air * 0.4, 1 - vet * 0.12, -relaxR * 0.4);
     r.kneeR.rotation.x -= relaxR * 1.6;
+    r.footR.rotation.x += relaxR * 1.6 + relaxR * 0.4;
+    // Toes turned out a little.
+    r.footL.rotation.y = 0.1;
+    r.footR.rotation.y = -0.1;
 
-    // Pelvis: two bobs per cycle, lateral sway, twist; crouch drops the hips.
-    const bob = (run > 0.5 ? Math.abs(Math.sin(p)) * 0.06 : -Math.cos(p * 2) * 0.022) * move;
+    // Pelvis rides on whichever leg(s) bear weight: highest over a straight
+    // stance leg at mid-stance, lowest in double support (walking); a running
+    // bounce adds a flight phase.
+    const full = 0.89;
+    const standing = Math.min(gl.stance ? gl.vertical : 9, gr.stance ? gr.vertical : 9);
+    const support = standing < 9 ? standing : full - 0.03;
+    this.pelvisDrop = damp(this.pelvisDrop, (full - support) * move * (1 - this.crouch), 25, dt);
+    const flight = run * Math.max(0, Math.sin(p * 2)) * 0.035;
     const breathe = Math.sin(this.time * 1.6) * (1 - move);
     // Veteran: a small hitch as weight lands on the bad (right) leg.
-    const hitch = vet * Math.max(0, Math.sin(p + Math.PI)) * 0.012 * move * (1 - run);
+    const hitch = vet * (gr.stance && tR < 0.2 ? Math.sin((tR / 0.2) * Math.PI) : 0) * 0.014 * move * (1 - run);
+    // Lateral weight transfer over the stance leg (-X is his left).
+    const lateral = (gr.stance ? 1 : 0) - (gl.stance ? 1 : 0);
+    this.sway = damp(this.sway, lateral * 0.028 * move * (1 - run * 0.6), 6, dt);
     r.hips.position.set(
-      Math.sin(p) * 0.022 * move * (1 - run) + Math.sin(this.time * 0.37) * 0.012 * (1 - move) * (1 - vet) + this.shift * 0.035,
-      0.96 + bob - this.crouch * 0.36 - run * 0.03 - hitch - Math.abs(this.shift) * 0.01,
+      this.sway + Math.sin(this.time * 0.37) * 0.012 * (1 - move) * (1 - vet) + this.shift * 0.035,
+      0.96 - this.pelvisDrop * 0.4 + flight - this.crouch * 0.36 - run * 0.04 - hitch - Math.abs(this.shift) * 0.01,
       0,
     );
-    r.hips.rotation.set(0, Math.sin(p) * 0.13 * move, Math.cos(p) * 0.045 * move + this.lean * 0.4 - this.shift * 0.06);
-
+    // Pelvic twist with the forward leg, list (drop) toward the swing side.
+    const twist = -(gl.hip - gr.hip) * 0.22;
+    const list = ((gl.stance ? 0 : 1) - (gr.stance ? 0 : 1)) * 0.035 * move * (1 - run * 0.5);
+    this.list = damp(this.list, list, 8, dt);
+    r.hips.rotation.set(-run * 0.08, twist, this.list + this.lean * 0.4 - this.shift * 0.06);
     // Torso: forward lean for run/crouch, counter-twist, turn lean, breathing.
     const slump = vet * 0.07;
     // Slower, deeper breathing for the veteran; shoulders rise with it.
     const deep = vet * Math.sin(this.time * 1.05) * (1 - move * 0.6);
-    r.spine.rotation.set(-(run * 0.16 + this.crouch * 0.28 + move * 0.04 + slump), -Math.sin(p) * 0.08 * move, -this.lean * 0.6 + this.shift * 0.05);
-    r.chest.rotation.set(-(run * 0.08 + this.crouch * 0.12) + breathe * 0.02 * (1 - vet) + deep * 0.025 - slump * 0.4, -Math.sin(p) * 0.1 * move, 0);
+    // Shoulders counter-rotate against the pelvis; the spine takes up the list.
+    r.spine.rotation.set(-(run * 0.12 + this.crouch * 0.28 + move * 0.03 + slump), -twist * 0.6, -this.lean * 0.6 + this.shift * 0.05 - this.list * 0.7);
+    r.chest.rotation.set(-(run * 0.08 + this.crouch * 0.12) + breathe * 0.02 * (1 - vet) + deep * 0.025 - slump * 0.4, -twist * 0.9, -this.list * 0.3);
     r.chest.scale.set(1 + (breathe * (1 - vet) + deep) * 0.008, 1, 1 + (breathe * (1 - vet) + deep) * 0.012);
 
     // Arms.
@@ -495,7 +582,8 @@ class SoldierAnimator implements CharacterAnimator {
         // Rifle slung: left arm swings free, right hand rides the sling (both
         // swing more when running); crouched he keeps his hands low and ready.
         const free = 1 - this.crouch * 0.85;
-        const swing = Math.sin(p) * (0.34 + run * 0.45) * move;
+        // Arms swing opposite their legs, in step with the hip angles.
+        const swing = (amp > 0.01 ? (gl.hip - gr.hip) / (2 * amp) : 0) * (0.34 + run * 0.5) * move;
         const lx = 0.05 - swing + deep * 0.02;
         const rx = 0.22 + swing * (0.35 + run * 0.6) + deep * 0.02;
         r.shoulderL.rotation.set(
@@ -518,7 +606,7 @@ class SoldierAnimator implements CharacterAnimator {
     const glance = settled * this.glance;
     this.headYaw = dampAngle(this.headYaw, clamp((s.lookYaw ?? 0) + glance, -lookLimit, lookLimit), this.veteran ? 3.5 : 5, dt);
     // Head down a touch: tired, watching the ground ahead.
-    r.neck.rotation.set(this.crouch * 0.25 + run * 0.18 + vet * (0.1 - move * 0.04), this.headYaw * 0.4 + Math.sin(p) * 0.08 * move, 0);
+    r.neck.rotation.set(this.crouch * 0.25 + run * 0.14 + vet * (0.1 - move * 0.04), this.headYaw * 0.4 + twist * 1.3, this.list * 0.8);
     r.head.rotation.set(0, this.headYaw * 0.6, 0);
   }
 }

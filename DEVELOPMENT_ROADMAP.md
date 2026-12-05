@@ -98,6 +98,7 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - ✅ Guard deaths (fall animation, collider disabled), body discovery → alarm, `eliminate` objectives, kills and ammo saved in checkpoints
 - ✅ Touch: Scope / Zoom / Reload / Fire buttons
 - ✅ Operative rebuilt as an original scarred veteran (sculpted head, painted face map, cap, scarf, slung bolt-action rifle) with weary posture, free arm swing, a favoured leg and idle weight shifts and glances
+- ✅ Human gait: stride derived from speed, heel-strike → flat → toe-off roll, swing-knee flexion, pelvic drop, sway and rotation, counter-rotating shoulders, a stabilised head and soft-skinned joints (walk, run and crouch checked in side-view filmstrips)
 - ✅ Blizzard by default; extra close-in snow layer and bigger flakes in heavy weather
 - 🟡 No muzzle flash or impact puffs yet; there is no first-person rifle model in the scope view
 - 🟡 Guards don't react to near misses beyond the impact noise, and there's no suppressed-shot direction finding
