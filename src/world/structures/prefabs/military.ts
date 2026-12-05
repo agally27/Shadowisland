@@ -107,7 +107,7 @@ export const buildFence: PrefabBuilder = (ctx, p) => {
       const cx = dirX * ((a + b) / 2);
       const cz = dirZ * ((a + b) / 2);
       const hh = (height + (maxY - minY) + 1) / 2;
-      k.collider('box', (b - a) / 2, hh, 0.12, cx, minY - 0.5 + hh, cz, yaw);
+      k.collider('box', (b - a) / 2, hh, 0.12, cx, minY - 0.5 + hh, cz, yaw).barrier = true;
       groupStart = i;
       minY = Infinity;
       maxY = -Infinity;

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { COLLISION_STREAMING, ISLAND_CONFIG } from '../config/world/island';
 import { ZONES, getZone, type ZoneConfig } from '../config/world/zones';
 import { ROADS } from '../config/world/roads';
-import { HELIPORT_GUARDS, HELIPORT_STRUCTURES, type StructurePlacement } from '../config/world/heliportLayout';
-import { SIGHTLINE_CLEARINGS, COMMS_STRUCTURES, COVE_STRUCTURES, ISLAND_STRUCTURES, OUTER_FENCE, RESEARCH_STRUCTURES } from '../config/world/facilityLayout';
+import type { StructurePlacement } from '../config/world/layoutTypes';
+import { FORTRESS_GUARDS, FORTRESS_STRUCTURES, OUTER_FENCE, SIGHTLINE_CLEARINGS } from '../config/world/fortressLayout';
 import { sdPolygon } from '../utils/math';
 
 /** True within the central band of a configured beach-to-plateau gully. */
@@ -87,7 +87,7 @@ export class World {
   readonly zones: ZoneManager;
   readonly collision: TerrainColliderStreamer;
   readonly structures = new Map<string, BuiltStructure>();
-  readonly playableZone: ZoneConfig = getZone('heliport');
+  readonly playableZone: ZoneConfig = getZone('fortress');
   debrisCount = 0;
   private readonly providers: StructureZoneProvider[] = [];
 
@@ -107,7 +107,7 @@ export class World {
     const everywhere = { minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity };
     this.vegetation = new VegetationSystem(
       this.sampler, deps.materials, deps.physics, everywhere,
-      // No trees inside the facility's outer fence (plus a cleared security strip).
+      // No trees inside the outer fence (plus a cleared security strip).
       // Gullies stay bare so the beach keeps its view of the facility.
       (x, z) => sdPolygon(x, z, OUTER_FENCE) > -10 || inGully(x, z) || this.clearings.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r),
       ISLAND_CONFIG.halfSize, ISLAND_CONFIG.seed,
@@ -124,12 +124,8 @@ export class World {
       this.providers.push(p);
       this.zones.register(p);
     };
-    add('heliport', HELIPORT_STRUCTURES, playableBuilder);
-    // Blacksite: the walled facility, research block, comms array, dock and insertion cove.
-    add('island', ISLAND_STRUCTURES, playableBuilder);
-    add('research', RESEARCH_STRUCTURES, playableBuilder);
-    add('comms', COMMS_STRUCTURES, playableBuilder);
-    add('landing-cove', COVE_STRUCTURES, playableBuilder);
+    // The fortress: walls, fence, towers, gates, buildings and the valley rocks.
+    add('fortress', FORTRESS_STRUCTURES, playableBuilder);
   }
 
   /** Build everything needed before play, reporting progress 0..1. */
@@ -151,7 +147,8 @@ export class World {
     // Commit new structure colliders to the query pipeline before overlap tests.
     this.deps.physics.step(1 / 60);
     const debris = scatterDebris(
-      this.playableZone, HELIPORT_STRUCTURES, HELIPORT_GUARDS, this.sampler, this.deps.physics, this.deps.materials, ISLAND_CONFIG.seed + 31,
+      this.playableZone, FORTRESS_STRUCTURES, FORTRESS_GUARDS, this.sampler, this.deps.physics, this.deps.materials, ISLAND_CONFIG.seed + 31,
+      { inner: [57, 47], outer: [74, 64] },
     );
     this.group.add(debris.group);
     this.debrisCount = debris.placed;

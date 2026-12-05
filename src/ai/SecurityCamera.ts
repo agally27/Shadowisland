@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CameraPlacement } from '../config/world/heliportLayout';
+import type { CameraPlacement } from '../config/world/layoutTypes';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import type { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { VisionSensor, type VisionTarget } from './perception/Perception';

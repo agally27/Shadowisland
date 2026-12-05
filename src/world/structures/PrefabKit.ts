@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
 import type { SeededRandom } from '../../utils/random';
-import type { StructureParams } from '../../config/world/heliportLayout';
+import type { StructureParams } from '../../config/world/layoutTypes';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { tiledBox, tiledCylinder } from '../../rendering/geometry';
 
@@ -11,6 +11,8 @@ export interface ColliderSpec {
   size: THREE.Vector3;
   position: THREE.Vector3;
   yaw?: number;
+  /** See-through barrier: stops bodies, not sight or rounds. */
+  barrier?: boolean;
 }
 
 export interface DoorSpec {

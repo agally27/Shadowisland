@@ -16,6 +16,8 @@ export const COLLISION_GROUPS = {
   TRIGGER: 0x0008,
   /** Blocks AI line of sight only (foliage, snow banks); nothing collides with it. */
   OCCLUDER: 0x0010,
+  /** See-through barriers (chain-link fences): stop bodies, not sight, rounds or the camera. */
+  BARRIER: 0x0020,
 } as const;
 
 export const PLAYER_CONFIG = {

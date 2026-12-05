@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ZoneConfig } from '../../config/world/zones';
-import type { GuardPlacement, StructurePlacement } from '../../config/world/heliportLayout';
+import type { GuardPlacement, StructurePlacement } from '../../config/world/layoutTypes';
 import type { TerrainHeightSampler } from '../terrain/TerrainHeightSampler';
 import { RAPIER, type PhysicsWorld, GROUPS } from '../../core/PhysicsWorld';
 import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
@@ -31,6 +31,8 @@ export function scatterDebris(
   physics: PhysicsWorld,
   materials: MaterialLibrary,
   seed: number,
+  /** Half extents (m) of the scatter area inside the walls, and of the outer boulder ring. */
+  bounds: { inner: [number, number]; outer: [number, number] } = { inner: [104, 84], outer: [112, 92] },
 ): { group: THREE.Group; placed: number } {
   const rng = new SeededRandom(seed);
   const group = new THREE.Group();
@@ -99,8 +101,8 @@ export function scatterDebris(
   let placed = 0;
   // Clutter inside the fence.
   for (let attempt = 0; attempt < 700 && placed < 150; attempt++) {
-    const x = zone.x + rng.range(-104, 104);
-    const z = zone.z + rng.range(-84, 84);
+    const x = zone.x + rng.range(-bounds.inner[0], bounds.inner[0]);
+    const z = zone.z + rng.range(-bounds.inner[1], bounds.inner[1]);
     const y = sampler.heightAt(x, z);
     if (!free(x, z, y, 2.4)) continue;
     const roll = rng.next();
@@ -137,9 +139,9 @@ export function scatterDebris(
   for (let attempt = 0; attempt < 600 && placed < 260; attempt++) {
     const a = rng.next() * Math.PI * 2;
     const r = rng.range(1.0, 1.45);
-    const x = zone.x + Math.cos(a) * 112 * r;
-    const z = zone.z + Math.sin(a) * 92 * r;
-    if (Math.abs(x - zone.x) < 113 && Math.abs(z - zone.z) < 93) continue;
+    const x = zone.x + Math.cos(a) * bounds.outer[0] * r;
+    const z = zone.z + Math.sin(a) * bounds.outer[1] * r;
+    if (Math.abs(x - zone.x) < bounds.outer[0] + 1 && Math.abs(z - zone.z) < bounds.outer[1] + 1) continue;
     const y = sampler.heightAt(x, z);
     if (sampler.roadInfluence(x, z).w > 0.05 || !free(x, z, y, 3)) continue;
     const n = rng.int(1, 4);

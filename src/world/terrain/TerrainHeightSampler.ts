@@ -95,6 +95,8 @@ export class TerrainHeightSampler {
       hs[i] = Math.max(this.island.seaLevel + 1.2, this.padBlend(xs[i]!, zs[i]!, this.naturalHeight(xs[i]!, zs[i]!, false)).h);
     }
     // Smooth the longitudinal profile (cut through bumps, fill dips)...
+    const start = hs[0]!;
+    const end = hs[n - 1]!;
     for (let pass = 0; pass < 3; pass++) {
       const next = new Float32Array(n);
       for (let i = 0; i < n; i++) {
@@ -110,6 +112,8 @@ export class TerrainHeightSampler {
       hs = next;
     }
     // ...then keep endpoints on their pads and limit the grade both ways.
+    hs[0] = start;
+    hs[n - 1] = end;
     const grade = r.maxGrade ?? MAX_ROAD_GRADE;
     for (let i = 1; i < n; i++) {
       const d = Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!) * grade;
@@ -217,6 +221,17 @@ export class TerrainHeightSampler {
       const w = smoothstep(-I.plateau.blend, 6, p);
       plateauW = w;
       if (w > 0) H += (I.plateau.height + n.fbm(x * 0.012, z * 0.012, 2) * 0.8 - H) * w;
+    }
+    // Crowns: raised rock tops that guarantee a height (the sniper vantage).
+    for (const c of I.crowns ?? []) {
+      const d = Math.hypot(x - c.x, z - c.z) + this.warp.noise(x * 0.05, z * 0.05) * 3;
+      const t = 1 - smoothstep(c.radius, c.radius + c.blend, d);
+      if (t <= 0) continue;
+      // Convex shoulder: steep near the top, easing out into the ridge.
+      const w = Math.sqrt(t);
+      const top = c.height + n.fbm(x * 0.08, z * 0.08, 2) * 0.6;
+      if (top > H) H += (top - H) * w;
+      plateauW = Math.max(plateauW, t);
     }
     // Uneven ground off the plateau: hummocks, dips and wind-cut swales.
     if (I.undulation) {

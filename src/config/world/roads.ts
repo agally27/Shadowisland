@@ -17,27 +17,18 @@ export interface RoadConfig {
 
 export const ROADS: readonly RoadConfig[] = [
   {
-    // Supply road: cliff-top turning area → main gate → across the plateau.
-    id: 'service-road', width: 7, kind: 'paved',
-    points: [[398, 420], [380, 410], [366, 404], [344, 402], [312, 398],
-      [286, 372], [276, 318], [262, 270], [236, 236], [196, 218], [160, 214]],
+    // Supply road: from the south shore landing, up the mesa flank to the main gate.
+    id: 'supply-road', width: 6, kind: 'paved', maxGrade: 0.14,
+    points: [[-10, 205], [20, 178], [62, 150], [104, 118], [112, 92], [96, 76], [60, 72], [24, 66], [12, 54], [12, 40]],
   },
   {
-    id: 'north-link', width: 8, kind: 'paved',
-    points: [[110, 300], [110, 266], [116, 236], [124, 222]],
+    // Ridge trail: from the vantage down the ridge's south shoulder, across the valley and up the west ramp to the postern.
+    id: 'ridge-trail', width: 3.4, kind: 'path', maxGrade: 0.42, shoulder: 8,
+    points: [[-163, 9], [-157, 22], [-148, 34], [-136, 36], [-126, 24], [-120, 8], [-114, -6], [-104, -14], [-92, -14], [-82, -14], [-72, -14], [-64, -14]],
   },
   {
-    id: 'south-link', width: 7, kind: 'paved',
-    points: [[110, 452], [108, 486], [80, 506], [40, 512], [18, 507]],
-  },
-  {
-    // The climb: shingle → gorge A → ledge along the cliff face → gorge B →
-    // through the spruce forest → the overlook → down the escarpment to the SW gate.
-    id: 'cove-path', width: 3.4, kind: 'path', maxGrade: 0.36, shoulder: 5,
-    points: [[-98, 716], [-110, 700], [-122, 684], [-136, 664], [-150, 648],
-      [-170, 632], [-190, 614], [-210, 596],
-      [-204, 578], [-192, 560], [-178, 540], [-168, 526],
-      [-150, 506], [-126, 482], [-102, 462], [-86, 452],
-      [-74, 458], [-62, 472], [-42, 490], [-22, 504], [-6, 508], [8, 504], [18, 507]],
+    // Shore path: valley → along the north shore → up the ravine to the breach.
+    id: 'shore-path', width: 3.2, kind: 'path', maxGrade: 0.45, shoulder: 6,
+    points: [[-120, -34], [-110, -70], [-90, -100], [-50, -108], [0, -110], [20, -110], [31, -107], [36, -100], [37, -92], [36, -82], [34, -70], [32, -60]],
   },
 ];

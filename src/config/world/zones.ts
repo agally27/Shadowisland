@@ -25,34 +25,14 @@ export interface ZoneConfig {
 
 export const ZONES: readonly ZoneConfig[] = [
   {
-    id: 'heliport', name: 'Heliport & Motor Pool', status: 'playable',
-    x: 120, z: 380, padRadius: 150, padHeight: 34, padFalloff: 40, boundaryRadius: 135,
-    description: 'Inner security compound: helipads, maintenance hangar, control tower, barracks, ops office.',
+    id: 'fortress', name: 'The Fortress', status: 'playable',
+    x: 0, z: 0, padRadius: 66, padHeight: 32, padFalloff: 14, boundaryRadius: 95,
+    description: 'Walled garrison on the mesa: corner towers, inner wall, outer fence, command post.',
   },
   {
-    id: 'research', name: 'Directorate Research Block', status: 'playable',
-    x: 120, z: 178, padRadius: 95, padHeight: 34.5, padFalloff: 30, boundaryRadius: 105,
-    description: 'The government AI research building: reinforced concrete, secure loading docks, rooftop plant.',
-  },
-  {
-    id: 'island', name: 'Blacksite Island', status: 'playable',
-    x: 0, z: 0, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 0,
-    description: 'Island-wide content in world coordinates: perimeter, warehouses, comms, dock, cove.',
-  },
-  {
-    id: 'landing-cove', name: 'Landing Cove', status: 'playable',
-    x: -98, z: 716, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 55,
-    description: 'A notch of shingle at the foot of the south-west sea cliffs: the insertion point.',
-  },
-  {
-    id: 'ridge', name: 'Spruce Ridge', status: 'playable',
-    x: -120, z: 470, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 110,
-    description: 'Dense forest on the high ground west of the base; its east edge overlooks the compound.',
-  },
-  {
-    id: 'comms', name: 'Communications Array', status: 'playable',
-    x: 70, z: 598, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 60,
-    description: 'Radome and masts on the south headland, outside the wall.',
+    id: 'vantage', name: 'Vantage Ridge', status: 'playable',
+    x: -168, z: 6, padRadius: 0, padHeight: 0, padFalloff: 0, boundaryRadius: 60,
+    description: 'Rock crown on the wooded ridge west of the valley: the sniper position and insertion point.',
   },
 ];
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { StructurePlacement } from '../../config/world/heliportLayout';
+import type { StructurePlacement } from '../../config/world/layoutTypes';
 import type { ZoneConfig } from '../../config/world/zones';
 import type { TerrainHeightSampler } from '../terrain/TerrainHeightSampler';
 import type { PhysicsWorld } from '../../core/PhysicsWorld';
@@ -122,6 +122,6 @@ export class StructureBuilder {
   private addCollider(c: ColliderSpec, root: THREE.Object3D): void {
     const position = c.position.clone().applyMatrix4(root.matrixWorld);
     const rotation = root.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw ?? 0));
-    this.physics!.addStaticShape({ shape: c.shape, size: c.size, position, rotation });
+    this.physics!.addStaticShape({ shape: c.shape, size: c.size, position, rotation, barrier: c.barrier });
   }
 }

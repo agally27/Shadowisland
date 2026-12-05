@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SearchlightPlacement } from '../config/world/heliportLayout';
+import type { SearchlightPlacement } from '../config/world/layoutTypes';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import type { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { VisionSensor, type VisionTarget } from './perception/Perception';

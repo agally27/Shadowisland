@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RAPIER, GROUPS, type PhysicsWorld } from '../core/PhysicsWorld';
-import type { GuardPlacement, PatrolWaypoint } from '../config/world/heliportLayout';
+import type { GuardPlacement, PatrolWaypoint } from '../config/world/layoutTypes';
 import type { CharacterVisual } from '../characters/CharacterAnimator';
 import { AI_CONFIG, PHYSICS_CONFIG } from '../config/gameConfig';
 import { StateMachine } from './StateMachine';

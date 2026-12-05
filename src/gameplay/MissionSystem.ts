@@ -11,7 +11,12 @@ export type ObjectiveDef =
   | { id: string; text: string; kind: 'collect'; itemId: string; completeMessage?: string }
   | { id: string; text: string; kind: 'interact'; targetId: string; completeMessage?: string }
   /** Kill every listed guard (any order, any means). */
-  | { id: string; text: string; kind: 'eliminate'; guardIds: readonly string[]; completeMessage?: string };
+  | { id: string; text: string; kind: 'eliminate'; guardIds: readonly string[]; completeMessage?: string }
+  /**
+   * Hold an area: progress fills while the player is inside it and drains
+   * (at half rate) while they are not. Complete at `holdSeconds`.
+   */
+  | { id: string; text: string; kind: 'capture'; area: ObjectiveArea; holdSeconds: number; startMessage?: string; completeMessage?: string };
 
 export interface MissionDef {
   id: string;
@@ -35,6 +40,10 @@ export class MissionSystem {
   private index = 0;
   private readonly killed = new Set<string>();
   private finished = false;
+  /** Seconds held on the active capture objective. */
+  private held = 0;
+  private shownPercent = -1;
+  private inside = false;
   onCheckpoint: ((reason: string) => void) | null = null;
 
   constructor(private readonly mission: MissionDef, private readonly events: EventBus<GameEvents>) {
@@ -72,6 +81,17 @@ export class MissionSystem {
     return this.finished;
   }
 
+  /** 0..1 progress on the active capture objective (0 when none is active). */
+  get captureProgress(): number {
+    const o = this.active;
+    return o?.kind === 'capture' ? Math.min(1, this.held / o.holdSeconds) : 0;
+  }
+
+  /** True while the player stands in the active capture area. */
+  get capturing(): boolean {
+    return this.inside;
+  }
+
   /** Guards killed so far (checkpoint save / restore). */
   get kills(): string[] {
     return [...this.killed];
@@ -91,18 +111,36 @@ export class MissionSystem {
     for (const k of kills) this.killed.add(k);
     this.index = Math.min(index, this.mission.objectives.length);
     this.finished = this.index >= this.mission.objectives.length;
+    this.held = 0;
+    this.inside = false;
     this.publish();
   }
 
-  update(playerPos: THREE.Vector3): void {
+  update(playerPos: THREE.Vector3, dt = 0): void {
     const o = this.active;
     if (o?.kind === 'reach' && inArea(o.area, playerPos)) this.complete();
+    if (o?.kind === 'capture') {
+      const inside = inArea(o.area, playerPos);
+      if (inside && !this.inside && this.held === 0 && o.startMessage) {
+        this.events.emit('mission:message', { text: o.startMessage, tone: 'info' });
+      }
+      this.inside = inside;
+      this.held = Math.max(0, Math.min(o.holdSeconds, this.held + (inside ? dt : -dt * 0.5)));
+      if (this.held >= o.holdSeconds) {
+        this.complete();
+        return;
+      }
+      const pct = Math.floor((this.held / o.holdSeconds) * 100);
+      if (pct !== this.shownPercent) this.publish();
+    }
   }
 
   private complete(): void {
     const o = this.active;
     if (!o) return;
     this.index++;
+    this.held = 0;
+    this.inside = false;
     if (o.completeMessage) this.events.emit('mission:message', { text: o.completeMessage, tone: 'success' });
     if (this.index >= this.mission.objectives.length) {
       this.finished = true;
@@ -115,12 +153,19 @@ export class MissionSystem {
     this.checkEliminate();
   }
 
+  private textOf(o: ObjectiveDef, i: number): string {
+    if (i !== this.index || this.finished) return o.text;
+    if (o.kind === 'eliminate') return `${o.text} (${o.guardIds.filter((g) => this.killed.has(g)).length}/${o.guardIds.length})`;
+    if (o.kind === 'capture' && this.held > 0) return `${o.text} — ${Math.floor((this.held / o.holdSeconds) * 100)}%`;
+    return o.text;
+  }
+
   publish(): void {
+    const o = this.active;
+    this.shownPercent = o?.kind === 'capture' ? Math.floor((this.held / o.holdSeconds) * 100) : -1;
     const objectives: ObjectiveView[] = this.mission.objectives.map((o, i) => ({
       id: o.id,
-      text: o.kind === 'eliminate' && i === this.index && !this.finished
-        ? `${o.text} (${o.guardIds.filter((g) => this.killed.has(g)).length}/${o.guardIds.length})`
-        : o.text,
+      text: this.textOf(o, i),
       state: i < this.index ? 'complete' : i === this.index && !this.finished ? 'active' : 'pending',
     }));
     this.events.emit('mission:objectives', { missionName: this.mission.name, objectives });

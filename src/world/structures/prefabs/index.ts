@@ -1,4 +1,4 @@
-import type { StructureType } from '../../../config/world/heliportLayout';
+import type { StructureType } from '../../../config/world/layoutTypes';
 import type { PrefabBuilder } from '../PrefabKit';
 import { buildBarracks, buildControlTower, buildGuardBooth, buildHangar, buildPenHall } from './buildings';
 import { buildCommsMast, buildCrane, buildFence, buildGenerator, buildJerseyBarrier, buildLampPost, buildRadome, buildWatchtower } from './military';

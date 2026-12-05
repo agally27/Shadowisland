@@ -8,8 +8,7 @@ import type { World } from '../world/World';
 import type { AISystem } from '../ai/AISystem';
 import type { InteractionSystem, Interactable } from './InteractionSystem';
 import type { Inventory } from './Inventory';
-import { HELIPORT_CAMERAS, HELIPORT_GUARDS, HELIPORT_SEARCHLIGHTS } from '../config/world/heliportLayout';
-import { PERIMETER_CAMERAS, PERIMETER_SEARCHLIGHTS } from '../config/world/facilityLayout';
+import { FORTRESS_CAMERAS, FORTRESS_GUARDS, FORTRESS_SEARCHLIGHTS, PRIMARY_SEARCHLIGHTS } from '../config/world/fortressLayout';
 import { createSoldier } from '../characters/ProceduralSoldier';
 import { Guard } from '../ai/Guard';
 import { Searchlight } from '../ai/Searchlight';
@@ -30,9 +29,9 @@ export interface SectorDeps {
   playerPosition: () => THREE.Vector3;
 }
 
-/** Intel document pickup on the ops-office desk. */
+/** Intel document pickup on the command-post desk (optional). */
 class IntelPickup implements Interactable {
-  readonly id = 'intel:flight-manifest';
+  readonly id = 'intel:garrison-orders';
   readonly position: THREE.Vector3;
   enabled = true;
   range = 1.9;
@@ -52,14 +51,14 @@ class IntelPickup implements Interactable {
   }
 
   prompt(): string {
-    return 'Take flight manifest';
+    return 'Take garrison orders';
   }
 
   interact(): void {
     this.inventory.add({
-      id: 'flight-manifest',
-      name: 'Flight Manifest',
-      description: 'Garrison night-flight schedule. Routes to the radar station and main hangar.',
+      id: 'garrison-orders',
+      name: 'Garrison Orders',
+      description: 'Standing orders: patrol timings, sentry posts and the relief schedule.',
     });
     this.setTaken(true);
   }
@@ -76,10 +75,10 @@ class IntelPickup implements Interactable {
 }
 
 /**
- * Instantiates the dynamic gameplay content of the Heliport sector from
+ * Instantiates the dynamic gameplay content of the fortress from
  * config: guards, searchlights, cameras, doors and the mission pickup.
  */
-export class HeliportSector {
+export class FortressSector {
   readonly doors: DoorController[] = [];
   intel: IntelPickup | null = null;
   /** Real spotlights on floodlight masts / light towers (count set by quality). */
@@ -96,7 +95,7 @@ export class HeliportSector {
     (torchMat.uniforms['uColor']!.value as THREE.Color).set(0xdfeaff);
     torchMat.uniforms['uIntensity']!.value = 0.32;
     const torchGeo = lightConeGeometry(16, 2.6, 0.03, 14);
-    for (const placement of HELIPORT_GUARDS) {
+    for (const placement of FORTRESS_GUARDS) {
       const visual = createSoldier(materials, 'guard');
       scene.add(visual.root);
       if (visual.muzzle) {
@@ -115,11 +114,10 @@ export class HeliportSector {
       ai.guards.push(new Guard(placement, origin, visual, physics, ai.sharedController, world.groundHeight));
     }
 
-    // Perimeter tower searchlights: only the one sweeping the cove gully gets a
-    // real spotlight (the rest are beam + ground-pool only) to bound light cost.
-    const searchlights = [...HELIPORT_SEARCHLIGHTS, ...PERIMETER_SEARCHLIGHTS];
-    for (const cfg of searchlights) {
-      const realSpot = quality.dynamicSpotLights && (HELIPORT_SEARCHLIGHTS.includes(cfg) || cfg.id === 'sl-pt-south-west');
+    // Tower searchlights: only the primary ones get a real spotlight (the rest
+    // are beam + ground-pool only) to bound light cost.
+    for (const cfg of FORTRESS_SEARCHLIGHTS) {
+      const realSpot = quality.dynamicSpotLights && PRIMARY_SEARCHLIGHTS.includes(cfg.id);
       const mount = world.structures.get(cfg.towerId)?.anchors['searchlight'];
       if (!mount) {
         console.warn(`[Sector] searchlight ${cfg.id}: tower ${cfg.towerId} not found`);
@@ -128,7 +126,7 @@ export class HeliportSector {
       ai.searchlights.push(new Searchlight(cfg, mount, materials, physics, realSpot, scene));
     }
 
-    for (const cfg of [...HELIPORT_CAMERAS, ...PERIMETER_CAMERAS]) {
+    for (const cfg of FORTRESS_CAMERAS) {
       const cam = new SecurityCamera(cfg, origin, world.groundHeight(zone.x + cfg.x, zone.z + cfg.z), materials, physics);
       scene.add(cam.root);
       ai.cameras.push(cam);
@@ -163,7 +161,7 @@ export class HeliportSector {
       this.industrialLights.push(spot);
     }
 
-    const office = world.structures.get('ops-office');
+    const office = world.structures.get('command-post');
     const intelAnchor = office?.anchors['intel'];
     if (intelAnchor) {
       this.intel = new IntelPickup(intelAnchor, materials, deps.inventory);
@@ -193,7 +191,7 @@ export class HeliportSector {
   }
 
   restore(consumed: readonly string[]): void {
-    this.intel?.setTaken(consumed.includes('intel:flight-manifest'));
+    this.intel?.setTaken(consumed.includes('intel:garrison-orders'));
     for (const d of this.doors) d.setOpen(false);
   }
 

@@ -10,8 +10,7 @@ import { PerformanceMonitor } from './PerformanceMonitor';
 import { GameLoop } from './GameLoop';
 import { QUALITY_PRESETS, type QualityLevel } from '../config/quality';
 import { CAMERA_CONFIG } from '../config/gameConfig';
-import { HELIPORT_SPAWN } from '../config/world/heliportLayout';
-import { getZone } from '../config/world/zones';
+import { SPAWNS } from '../config/world/fortressLayout';
 import { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { World } from '../world/World';
 import { AtmosphereSystem } from '../environment/AtmosphereSystem';
@@ -24,8 +23,8 @@ import { InteractionSystem } from '../gameplay/InteractionSystem';
 import { Inventory } from '../gameplay/Inventory';
 import { MissionSystem } from '../gameplay/MissionSystem';
 import { CheckpointSystem } from '../gameplay/CheckpointSystem';
-import { HeliportSector } from '../gameplay/SectorSetup';
-import { HELIPORT_MISSION } from '../gameplay/missions/heliportInfiltration';
+import { FortressSector } from '../gameplay/SectorSetup';
+import { FORTRESS_MISSION } from '../gameplay/missions/fortressAssault';
 import { AudioManager } from '../audio/AudioManager';
 import { SniperRifle, RIFLE_CONFIG } from '../gameplay/SniperRifle';
 import { GROUPS } from './PhysicsWorld';
@@ -88,7 +87,7 @@ export class Game {
   inventory!: Inventory;
   mission!: MissionSystem;
   checkpoints!: CheckpointSystem;
-  sector!: HeliportSector;
+  sector!: FortressSector;
   audio: AudioManager;
   ui!: UIManager;
   footprints!: FootprintSystem;
@@ -148,7 +147,7 @@ export class Game {
       this.uiRoot,
       this.events,
       this.settings,
-      HELIPORT_MISSION.briefing,
+      FORTRESS_MISSION.briefing,
       { start: () => this.startMission(), settings: () => this.openSettingsFrom('menu') },
       {
         resume: () => this.resume(),
@@ -182,19 +181,16 @@ export class Game {
     await progress(0.05, 'Generating materials');
     this.materials = new MaterialLibrary(quality.textureSize, Math.min(quality.anisotropy, this.pipeline.maxAnisotropy));
 
-    const zone = getZone('heliport');
-    const spawnX = zone.x + HELIPORT_SPAWN.x;
-    const spawnZ = zone.z + HELIPORT_SPAWN.z;
+    // Single player: the operative starts on the vantage (the attacker spawn).
+    const spawn = SPAWNS.attacker;
+    const spawnX = spawn.x;
+    const spawnZ = spawn.z;
     this.world = new World(
       { scene: this.scene, physics: this.physics, materials: this.materials, assets: this.assets, events: this.events, quality },
-      // Keep the insertion point and its view line toward the compound clear of trees.
-      [
-        { x: spawnX, z: spawnZ, r: 10 },
-        { x: spawnX - Math.sin(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, z: spawnZ - Math.cos(-HELIPORT_SPAWN.facing * Math.PI / 180) * 18, r: 9 },
-      ],
+      [{ x: spawnX, z: spawnZ, r: 10 }],
     );
     this.spawnPosition.set(spawnX, this.world.groundHeight(spawnX, spawnZ) + 0.05, spawnZ);
-    this.spawnFacing = -THREE.MathUtils.degToRad(HELIPORT_SPAWN.facing);
+    this.spawnFacing = -THREE.MathUtils.degToRad(spawn.facing);
     await this.world.load(this.spawnPosition, (p, label) => progress(0.06 + p * 0.7, label));
 
     await progress(0.8, 'Configuring atmosphere');
@@ -240,11 +236,11 @@ export class Game {
     this.interactions = new InteractionSystem(this.events);
     this.inventory = new Inventory(this.events);
     this.checkpoints = new CheckpointSystem(this.events);
-    this.sector = new HeliportSector({
+    this.sector = new FortressSector({
       scene: this.scene, physics: this.physics, materials: this.materials, quality, world: this.world, ai: this.ai,
       interactions: this.interactions, inventory: this.inventory, events: this.events, playerPosition: () => this.player.position,
     });
-    this.mission = new MissionSystem(HELIPORT_MISSION, this.events);
+    this.mission = new MissionSystem(FORTRESS_MISSION, this.events);
     this.mission.onCheckpoint = (id) => this.saveCheckpoint(id);
     for (const s of this.world.structures.values()) {
       for (const name of ['lamp', 'doorLamp']) {
@@ -365,7 +361,7 @@ export class Game {
     this.world.zones.resetTracking();
     this.setState('playing');
     if (!this.options.test && !this.touch) void this.input.requestPointerLock();
-    this.events.emit('mission:message', { text: 'Last job. Get up the cliffs and find the overlook on the ridge.', tone: 'info' });
+    this.events.emit('mission:message', { text: 'On the ridge. Scope in and thin the wall before you move.', tone: 'info' });
   }
 
   pause(): void {
@@ -537,7 +533,7 @@ export class Game {
     this.setState('complete');
     this.input.setEnabled(false);
     this.input.exitPointerLock();
-    this.ui.result.show('success', 'Sector Cleared', HELIPORT_MISSION.completeText, [
+    this.ui.result.show('success', 'Fortress Taken', FORTRESS_MISSION.completeText, [
       ['Continue exploring', () => {
         this.ui.result.hide();
         this.input.setEnabled(true);
@@ -560,11 +556,11 @@ export class Game {
   };
 
   private updateMenuCamera(dt: number): void {
-    // Slow cinematic orbit around the heliport.
+    // Slow cinematic orbit around the fortress.
     this.menuOrbit += dt * 0.02;
     const zone = this.world.playableZone;
     const a = this.menuOrbit + 0.55;
-    const r = 135 + Math.sin(this.menuOrbit * 0.7) * 20;
+    const r = 115 + Math.sin(this.menuOrbit * 0.7) * 15;
     const x = zone.x + Math.cos(a) * r;
     const z = zone.z + Math.sin(a) * r;
     const y = Math.max(this.world.groundHeight(x, z) + 14, zone.padHeight + 20);
@@ -617,7 +613,7 @@ export class Game {
       this.updateRifleInput();
       this.rifle.update(dt, { crouched: this.player.crouched, holdBreath: this.input.isDown('run') });
       this.interactions.update(this.player.position, this.tpCamera.forward(), this.input.wasPressed('interact'));
-      this.mission.update(this.player.position);
+      this.mission.update(this.player.position, dt);
       this.sector.update(dt);
       this.tpCamera.update(dt, {
         position: this.player.position, crouched: this.player.crouched, running: this.player.running, facing: this.player.controller.facing,

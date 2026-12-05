@@ -34,7 +34,7 @@ main.ts ── Game.init()
             ├─ AtmosphereSystem (sky dome, fog, sun/moon, hemisphere, PMREM env, Snowfall)
             ├─ Player (PlayerController [Rapier KCC] + skinned soldier + ThirdPersonCamera)
             ├─ AISystem (Guards [FSM + sensors + KCC], Searchlights, SecurityCameras, alert phase)
-            ├─ Gameplay (InteractionSystem, Inventory, MissionSystem, CheckpointSystem, HeliportSector)
+            ├─ Gameplay (InteractionSystem, Inventory, MissionSystem, CheckpointSystem, FortressSector)
             ├─ AudioManager (procedural Web Audio)
             └─ UIManager (loading, menu, pause, settings, HUD, result, perf overlay)
 ```
@@ -65,10 +65,11 @@ The frame delta is clamped to 120 ms. Everything simulated is kinematic, so a va
 - Compass headings in config (`rotation`, `facing`) are in degrees clockwise from north. In code they become `rotation.y = −heading`, and an object's forward direction is local −Z.
 - `config/world/island.ts` sets the seed, a 1,408 m half-extent (the generated area), the coast radius and noise, the sea floor, hill, valley, coast, sea-stack and mountain parameters. It also sets the terrain chunk size (128 m), LOD segments (64/16/8, i.e. 2 m/8 m/16 m) and LOD distances. `COLLISION_STREAMING` sets the tile size (aligned to the 2 m LOD0 grid), load and unload radii, the wade depth and the pinned areas.
 - `config/world/island.ts` describes the island. In **outline mode** (the Blacksite layout) the coastline is a polygon. `TerrainHeightSampler.coastDistance` gives a warped signed distance to it, which drives the cliff, beach and shallows profile and the sea stacks. The config also holds rim `mountains`, a `plateau` polygon blended to a fixed height, `beaches`, concave `gullies` (beach to plateau, eased so the sight line stays open), `forestDensity` and the island `centre` used for the sea-ice ring.
-- `config/world/zones.ts` defines the zones (heliport, research, comms, service dock, landing cove, plus a world-origin `island` zone for island-wide structures): centre, flattened pad (radius, height, falloff), boundary radius and **status**.
-- `config/world/facilityLayout.ts` holds the Blacksite facility: the `PERIMETER` polygon (concrete wall, broken at the gates), the derived `OUTER_FENCE` (offset outward), towers, gates, warehouses, utilities, research, comms, dock and cove structures, plus perimeter searchlights and CCTV. Segment prefabs (`perimeterWall`, `fence`, `stairs`) take `toX/toZ` endpoints and follow the ground.
+- Build 0.6 adds `crowns` to the island config: small raised tops that guarantee a height (the sniper vantage). Road and path grading keeps each endpoint at its natural height, so a trail can start on a crown.
+- `config/world/zones.ts` defines the zones: `fortress` (at the world origin, so its layout coordinates are world coordinates) and `vantage`. Each has a centre, a flattened pad (radius, height, falloff), a boundary radius and a **status**.
+- `config/world/fortressLayout.ts` holds the whole battlefield. It defines the `WALL` polygon, the derived `OUTER_FENCE`, `TOWERS`, and `ENTRY_POINTS` (gaps in both the wall and the fence). It also defines the `VANTAGE`, the sight-line clearings, the `COMMAND_POST` and `CAPTURE_POINT`, the attacker and defender `SPAWNS`, every structure, the garrison (`FORTRESS_GUARDS`), searchlights and cameras. Segment prefabs (`perimeterWall`, `fence`) take `toX/toZ` endpoints and follow the ground. Fence colliders are in the `BARRIER` collision group: they block bodies but not AI sight, rifle rounds or the camera.
+- `config/world/layoutTypes.ts` holds the layout data types (structure, guard, searchlight and camera placements).
 - `config/world/roads.ts` holds road polylines (width, kind). The terrain flattens across each road to its centre-line height and paints the surface.
-- `config/world/heliportLayout.ts` holds the authored Heliport content in zone-local coordinates: structures, guard routes (including the gate sentry and west-wall patrol), searchlights, cameras and the spawn point on the landing-cove beach.
 
 Changing any of these reshapes the world with no system changes. For example, moving a zone's `x/z` moves its pad, which changes the roads leading to it, the vegetation clearing and its content.
 
@@ -179,7 +180,8 @@ Changing any of these reshapes the world with no system changes. For example, mo
 - `SniperRifle`: scope state, zoom levels, sway, breath hold and recoil, magazine and reload, and simulated rounds (gravity, crosswind from the atmosphere's wind vector, flight time). A hit on a guard's capsule calls `Guard.kill`, which plays the fall and disables the collider, and emits `guard:killed`; a miss emits `noise` at the impact. `AISystem` skips dead guards and has living guards spot bodies (range, cone and line of sight), which emits `guard:bodyFound` and raises the alarm.
 - `MissionSystem`: ordered objective definitions (`reach` an area, `collect` an item, `interact` with a target, `eliminate` a set of guards), data-driven from `missions/*.ts`. Each completed objective requests a checkpoint.
 - `CheckpointSystem`: in-memory snapshot of player transform, objective index, inventory, consumed pickups, kills (bodies are laid back down on reload) and ammunition. Restore resets the AI.
-- `HeliportSector`: instantiates guards, searchlights, cameras, doors and the intel pickup from layout config.
+- `FortressSector`: instantiates guards, searchlights, cameras, doors and the intel pickup from layout config.
+- `MissionSystem` objective kinds: `reach`, `collect`, `interact`, `eliminate` and `capture`. A `capture` objective fills while the player is in its area and drains at half rate outside it.
 
 ### UI (`src/ui`)
 
@@ -236,7 +238,7 @@ Simulation CPU with rendering disabled is about 4.5–5.0 ms per frame (up from 
 ## 6. Extending the game
 
 - **New structure type:** add a builder in `world/structures/prefabs/`, register it in `prefabs/index.ts`, add the type to `StructureType`, then place it in a layout.
-- **New zone content:** create a layout file like `heliportLayout.ts`, register a `StructureZoneProvider` in `World`, and pin collision for the zone in `COLLISION_STREAMING.pinned` if it contains AI.
+- **New zone content:** create a layout file like `fortressLayout.ts`, register a `StructureZoneProvider` in `World`, and pin collision for the zone in `COLLISION_STREAMING.pinned` if it contains AI.
 - **New mission:** add a `MissionDef` in `gameplay/missions/` and pass it to `MissionSystem`.
 - **New guard behaviour:** add a state to `GuardStates.ts` and the transition from an existing state.
 - **Authored character:** implement `CharacterAnimator` with an `AnimationMixer`, return a `CharacterVisual`, and set the manifest `url`.

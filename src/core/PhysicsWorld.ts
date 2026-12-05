@@ -10,8 +10,10 @@ export const interactionGroups = (membership: number, filter: number): number =>
 
 export const GROUPS = {
   static: interactionGroups(COLLISION_GROUPS.STATIC, 0xffff),
-  player: interactionGroups(COLLISION_GROUPS.PLAYER, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.GUARD),
-  guard: interactionGroups(COLLISION_GROUPS.GUARD, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.GUARD),
+  player: interactionGroups(COLLISION_GROUPS.PLAYER, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.GUARD | COLLISION_GROUPS.BARRIER),
+  guard: interactionGroups(COLLISION_GROUPS.GUARD, COLLISION_GROUPS.STATIC | COLLISION_GROUPS.PLAYER | COLLISION_GROUPS.GUARD | COLLISION_GROUPS.BARRIER),
+  /** Chain-link fences: block movement only. */
+  barrier: interactionGroups(COLLISION_GROUPS.BARRIER, 0xffff),
   /** Ray filter that only hits static world geometry (camera, interactions). */
   staticQuery: interactionGroups(0xffff, COLLISION_GROUPS.STATIC),
   /** AI line-of-sight rays: static geometry plus vision occluders. */
@@ -34,6 +36,8 @@ export interface StaticShapeSpec {
   size: THREE.Vector3;
   position: THREE.Vector3;
   rotation?: THREE.Quaternion;
+  /** See-through barrier (fence mesh): blocks movement, not sight or rounds. */
+  barrier?: boolean;
 }
 
 /**
@@ -83,7 +87,7 @@ export class PhysicsWorld {
     }
     desc.setTranslation(spec.position.x, spec.position.y, spec.position.z);
     if (spec.rotation) desc.setRotation(spec.rotation);
-    desc.setCollisionGroups(GROUPS.static);
+    desc.setCollisionGroups(spec.barrier ? GROUPS.barrier : GROUPS.static);
     this.staticColliderCount++;
     return this.world.createCollider(desc);
   }

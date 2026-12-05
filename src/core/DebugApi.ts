@@ -23,7 +23,9 @@ export interface ShadowIslandDebugApi {
   /** Diagnostics: first collider hit between two points on the AI vision ray filter (null = clear). */
   lineOfSight(a: number[], b: number[]): { distance: number; point: number[] } | null;
   alertPhase(): string;
-  objectives(): { index: number; complete: boolean };
+  objectives(): { index: number; complete: boolean; capture: number; capturing: boolean };
+  /** Terrain height at a world point. */
+  ground(x: number, z: number): number;
   inventory(): string[];
   renderInfo(): { calls: number; triangles: number; fps: number; frameMs: number; simMs: number };
   structures(): string[];
@@ -115,7 +117,11 @@ export function installDebugApi(game: Game): void {
       return hit ? { distance: hit.distance, point: hit.point.toArray() } : null;
     },
     alertPhase: () => game.ai.phase,
-    objectives: () => ({ index: game.mission.progressIndex, complete: game.mission.isComplete }),
+    objectives: () => ({
+      index: game.mission.progressIndex, complete: game.mission.isComplete,
+      capture: game.mission.captureProgress, capturing: game.mission.capturing,
+    }),
+    ground: (x, z) => game.world.groundHeight(x, z),
     inventory: () => game.inventory.list().map((i) => i.id),
     renderInfo: () => ({
       calls: game.perf.latest.drawCalls,

@@ -43,6 +43,11 @@ export interface IslandConfig {
   cliffWidth?: number;
   /** Upper plateau holding the facility. */
   plateau?: { outline: ReadonlyArray<readonly [number, number]>; height: number; blend: number };
+  /**
+   * Crowns: small raised tops (circular, flat-ish, rock-dressed by outcrops)
+   * that guarantee a height, e.g. a sniper vantage on a ridge.
+   */
+  crowns?: ReadonlyArray<{ x: number; z: number; radius: number; height: number; blend: number }>;
   /** Rocky beaches / coves: gentle shore ramp instead of cliffs. */
   beaches?: ReadonlyArray<{ x: number; z: number; radius: number; slope: number }>;
   /** Overall forest density multiplier (sparse on a rocky Arctic island). */
@@ -82,86 +87,84 @@ export interface IslandConfig {
 }
 
 /**
- * Blacksite island (build 0.5): a small (~650 m), sheer-sided rock in the
- * Arctic Ocean. The walled base sits on a high plateau ringed by sea cliffs
- * (the "high castle"). West of it rises a higher wooded ridge whose east edge
- * overlooks the compound. The only way up is from a tiny shingle cove at the
- * foot of the south-west cliffs: a narrow gorge, a ledge path along the cliff
- * face, then a second gorge out into the forest.
+ * Fortress island (build 0.6): one small, detailed battlefield. The fortress
+ * stands on a raised mesa (the "high plain", ~20 m above the lowland) near the
+ * north-east shore. West of it, across a shallow valley, a wooded ridge rises
+ * higher than the mesa: its rock crown is the sniper vantage where the
+ * operative starts, looking down over the walls. Everything that matters is
+ * within ~250 m of the fortress.
  */
 export const ISLAND_CONFIG: IslandConfig = {
   seed: 7351,
-  halfSize: 1024,
-  coastRadius: 340,
+  halfSize: 512,
+  coastRadius: 240,
   coastNoise: 0.1,
   seaLevel: 0,
-  seaFloor: -38,
-  landBaseHeight: 26,
-  hillHeight: 5,
-  hillScale: 0.007,
-  detailHeight: 0.6,
+  seaFloor: -30,
+  landBaseHeight: 12,
+  hillHeight: 2.5,
+  hillScale: 0.01,
+  detailHeight: 0.5,
   valleys: { depth: 0, width: 0.1, scale: 0.0017 },
-  coast: { cliffiness: 0.95, cliffSharpness: 0.07, rockiness: 7 },
-  seaStacks: { height: 22, threshold: 0.8 },
+  coast: { cliffiness: 0.95, cliffSharpness: 0.07, rockiness: 6 },
+  seaStacks: { height: 16, threshold: 0.8 },
   outline: [
-    // North shore below the research block.
-    [-150, 110], [-90, 66], [0, 46], [100, 38], [200, 48], [296, 76], [362, 140],
-    // East cliffs.
-    [398, 222], [410, 312], [414, 400], [398, 470], [372, 540],
-    // South cliffs below the base.
-    [318, 598], [240, 628], [160, 636], [80, 644], [16, 664], [-34, 690],
-    // The landing cove: a narrow notch in the south-west cliffs.
-    [-64, 712], [-86, 730], [-112, 732], [-130, 712],
-    // South-west and west: sheer cliffs under the wooded ridge.
-    [-172, 690], [-214, 650], [-246, 590], [-262, 520], [-262, 440], [-246, 360], [-220, 270], [-190, 180],
+    [-250, -112], [-130, -128], [0, -124], [96, -118], [146, -70], [156, 30], [140, 130],
+    [70, 200], [-30, 222], [-140, 196], [-236, 132], [-282, 30],
   ],
-  cliffWidth: 12,
+  cliffWidth: 10,
+  // The mesa: a steep-sided high plain carrying the fortress (wall ±60 × ±50,
+  // outer fence 10 m beyond it, then a bare strip to the escarpment edge).
   plateau: {
     outline: [
-      [-30, 132], [40, 84], [130, 72], [222, 86], [312, 112], [366, 200], [378, 300], [378, 400], [360, 462],
-      [320, 530], [206, 570], [90, 572], [18, 548], [-18, 505], [-30, 420], [-32, 300], [-34, 210],
+      [-74, -86], [74, -86], [92, -68], [92, 72], [74, 90], [-74, 90], [-92, 72], [-92, -68],
     ],
-    height: 34,
-    blend: 38,
+    height: 32,
+    blend: 12,
   },
-  beaches: [{ x: -98, z: 716, radius: 30, slope: 0.16 }],
-  forestDensity: 0.25,
-  // Dense spruce forest on the ridge (outside the wall).
+  // The vantage crown: a rock top on the ridge, ~18 m above the mesa.
+  crowns: [{ x: -170, z: 6, radius: 9, height: 50, blend: 22 }],
+  beaches: [],
+  forestDensity: 0.4,
   forests: [
-    { x: -140, z: 470, radius: 120, density: 5 },
-    { x: -150, z: 330, radius: 90, density: 3.6 },
-    { x: -170, z: 580, radius: 70, density: 3.4 },
+    // Spruce on the ridge's back slopes and down into the valley.
+    { x: -200, z: -30, radius: 75, density: 4.5 },
+    { x: -190, z: 70, radius: 60, density: 3.5 },
+    { x: -125, z: 120, radius: 55, density: 2.6 },
+    { x: -120, z: -95, radius: 40, density: 2.2 },
   ],
   gullies: [
-    // Gorge A: from the shingle up to a ledge partway up the cliff.
-    { from: [-100, 716], to: [-150, 648], fromH: 0.6, toH: 27, width: 26, ease: 1.25, terraceStep: 2.6, terrace: 0.45, meander: 4 },
-    // Gorge B: from the end of the ledge path up into the forest.
-    { from: [-214, 590], to: [-170, 528], fromH: 33, toH: 58, width: 24, ease: 1.3, terraceStep: 2.8, terrace: 0.5, meander: 4 },
+    // West ramp: a cut up the escarpment from the valley to the postern strip.
+    { from: [-138, -14], to: [-84, -14], fromH: 13, toH: 32, width: 16, ease: 1, terraceStep: 2.2, terrace: 0.35, meander: 0 },
+    // North ravine: a rocky cleft up the mesa's north face to the breach.
+    { from: [37, -104], to: [35, -76], fromH: 10, toH: 32, width: 14, ease: 1.1, terraceStep: 2.6, terrace: 0.5, meander: 2 },
   ],
   outcrops: [
-    // Overlook: a rock shelf at the ridge's east edge (the sniper position).
-    { x: -64, z: 438, radius: 14, height: 3.5, stretch: 1.6, angle: 20 },
-    { x: -96, z: 520, radius: 16, height: 6, stretch: 1.5, angle: 40 },
-    { x: -150, z: 420, radius: 14, height: 5, stretch: 1.4, angle: -30 },
-    { x: -200, z: 470, radius: 18, height: 7, stretch: 1.3, angle: 60 },
-    { x: -120, z: 600, radius: 12, height: 5, stretch: 1.5, angle: 10 },
-    { x: -130, z: 360, radius: 12, height: 4 },
-    { x: -60, z: 600, radius: 16, height: 8, stretch: 1.4, angle: -20 },
+    // The vantage: a rock crown on the ridge, the sniper position.
+    { x: -170, z: 6, radius: 10, height: 1.6, stretch: 1.5, angle: 0 },
+    { x: -182, z: -34, radius: 14, height: 6, stretch: 1.4, angle: 30 },
+    { x: -176, z: 52, radius: 13, height: 5, stretch: 1.3, angle: -20 },
+    // Boulder knolls in the valley: cover on the approach.
+    { x: -118, z: 40, radius: 8, height: 3 },
+    { x: -112, z: -52, radius: 9, height: 3.5, stretch: 1.4, angle: 40 },
+    { x: -128, z: -86, radius: 10, height: 4 },
+    // Rock spurs on the north shore below the ravine.
+    { x: 4, z: -94, radius: 10, height: 4, stretch: 1.5, angle: 10 },
+    { x: 74, z: -104, radius: 11, height: 4 },
   ],
-  undulation: { height: 2.2, scale: 0.02 },
-  centre: { x: 80, z: 390, radius: 340 },
+  undulation: { height: 1.6, scale: 0.025 },
+  centre: { x: -40, z: 30, radius: 250 },
   mountains: [
-    // The wooded ridge west of the base, highest toward the south-west cliffs.
-    { id: 'forest-ridge', x: -140, z: 490, radius: 175, height: 56, stretchZ: 1.4 },
-    // Sea-cliff massif above the cove.
-    { id: 'cove-cliffs', x: -110, z: 650, radius: 90, height: 30, stretchX: 1.3 },
-    { id: 'north-rise', x: -120, z: 180, radius: 100, height: 18 },
+    // The vantage ridge, west of the valley.
+    { id: 'vantage-ridge', x: -196, z: 10, radius: 72, height: 34, stretchZ: 1.9 },
+    // Low ground rising toward the south-west.
+    { id: 'south-rise', x: -120, z: 170, radius: 70, height: 10 },
   ],
   terrain: {
     chunkSize: 128,
     lodSegments: [64, 16, 8],
     lodDistances: [260, 720],
-    generationRadius: 1400,
+    generationRadius: 700,
   },
 };
 
@@ -178,5 +181,5 @@ export const COLLISION_STREAMING = {
   unloadRadius: 400,
   /** Water deeper than this (below sea level) blocks the player. */
   maxWadeDepth: 1.1,
-  pinned: [{ zoneId: 'heliport', radius: 330 }],
+  pinned: [{ zoneId: 'fortress', radius: 260 }],
 } as const;

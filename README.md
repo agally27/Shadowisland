@@ -2,6 +2,13 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
+> **Build 0.6 (the fortress).** The game is now one small, detailed battlefield built around a single goal: break into the fortress and take it.
+> - **Map:** a ~400 m island. The fortress stands on a steep-sided mesa about 20 m above the lowland. It has a concrete inner wall (120 × 100 m) with five towers and searchlights, and a chain-link outer fence 10 m beyond the wall with a security strip between them. Inside are a headquarters, the command post, barracks, a motor pool, a helipad, signals and container cover. Fences stop you but not sight or rounds.
+> - **Start on the rifle:** you begin on the vantage, a rock crown on the wooded ridge across the valley, about 18 m above the mesa and 100–230 m from the walls. From there the postern sentry, the west wall patrol and several guards inside the walls are in sight.
+> - **Ways in:** the **main gate** at the top of the supply road (held by two sentries); the **west postern**, reached by the ridge trail across the valley and up a ramp; and a **breach in the north wall**, reached by the shore path below the cliffs and up a ravine. All three routes were walked end to end by an automated walker.
+> - **Objective:** snipe the postern sentry and the west wall patrol, get inside, then **seize the command post by holding the room for 20 s**. Progress drains if you leave. The garrison is 11 guards, 4 cameras and 5 searchlights.
+> - **Towards two players:** the layout defines attacker and defender spawns, the entry points and the capture point as data, and the mission uses a general `capture` objective, so a planned two-player mode (one player attacks, the other commands the fortress and its AI garrison) can reuse it. Networking is not built yet; see the roadmap.
+>
 > **Build 0.5 (the final mission).** A smaller, harder island built around one route, and a sniper rifle:
 > - **Island:** a ~650 m sheer-sided rock. The walled base sits on a high plateau ringed by sea cliffs. The only way up is from a tiny shingle cove in the south-west: a narrow stepped gorge, a ledge path along the cliff face, and a second gorge out into dense spruce forest on Spruce Ridge, west of the base.
 > - **Overlook and rifle:** from a rock shelf at the ridge's east edge (about 15–20 m above the compound) a bolt-action, suppressed rifle reaches the south-west postern and the barracks yard. It has a variable-power scope (about 5×, 10× and 17×) with a mil-dot reticle scaled to the true field of view, plus range, wind, ammunition and breath read-outs. Rounds are simulated (830 m/s, gravity, crosswind drift, travel time) and hit-tested against the world. Hold Shift to steady your breath for about 5 s, after which you shake. The magazine holds 5 rounds, with 10 in reserve, and the bolt cycles between shots.
@@ -130,14 +137,16 @@ The suite (`tests/e2e/`) covers:
 - booting without console errors and a populated 3D scene
 - switching quality, time of day and weather at runtime
 - walking, running, crouching and jumping on terrain
-- collision with a hangar wall, the heliport fence and the facility perimeter wall
-- a clear sight line from the landing beach to the facility above
+- collision with a barracks wall, the outer fence (which blocks movement but not sight) and the inner wall
+- each way in (west postern, main gate, north wall breach) lets the player into the fortress
+- clear sight lines from the vantage to the postern sentry, the west wall patrol and a guard inside the walls
 - mouse look
 - pause and resume
 - the perf overlay
-- the full mission flow: door, intel pickup and the three objectives
+- the mission flow: getting inside, the command-post door, the optional orders pickup, and holding the room (capture fills, drains when you leave, completes the mission)
+- the rifle: scope UI, a kill from the vantage with ammunition and reload, body discovery raising the alarm, and the sniping objective
 - guard patrols, and a guard detecting a player standing in plain sight
-- streamed terrain collision far from the base, the sea boundary, collision with the HQ and parked trucks, and the enterable HQ lobby
+- terrain collision away from the fortress, the sea boundary, collision with the HQ and a parked truck, and the enterable HQ lobby
 - stealth: hiding behind a container avoids detection, stepping into the open gets you seen and detected, crouching slows detection, and footprints appear
 
 The tests run Chromium with SwiftShader (software WebGL), so they work on CI machines without a GPU. Frame rates there are very low, so the tests wait on **rendered frames** rather than wall-clock time. If browsers are not installed on your machine, run `npx playwright install chromium` once.
@@ -185,7 +194,7 @@ tests/e2e/      Playwright tests
 
 - **Mission content covers the heliport compound.** The wider facility (perimeter, gates, research block, warehouses, dock, cove) is built with collision, and its tower searchlights, CCTV and three extra guards are active. The research block has no interior yet, and guards still steer without a navmesh.
 - **Buildings, vehicles and trees are still procedural placeholders.** They use bevelled panels, layered detail, branch cards and snow-cover shading, but they are not authored art. They can be replaced per asset through the manifest.
-- **Characters are procedural.** The build 0.3 soldier is far more detailed, with organic limbs, winter kit and full gait animation, but it uses rigid skinning, so there are no deforming cloth or joints. Authored rigged models plug in through the `CharacterAnimator` interface.
+- **Characters are procedural.** The build 0.3 soldier is far more detailed, with organic limbs, winter kit and full gait animation, Joints are soft-skinned (build 0.5.1), but there is no deforming cloth. Authored rigged models plug in through the `CharacterAnimator` interface.
 - **Guards steer straight at their target** and have no navmesh. They collide with the world through the character controller but can get stuck behind large obstacles; when that happens they give up and resume patrol after a few seconds.
 - **Stealth is a foundation, not the full system.** Light and shadow only affect detection through simple range factors, and there's no lean or peek, no body-hiding, no distractions, no combat and no takedowns. If a guard on alert reaches you, you're captured and restart from the last checkpoint.
 - **Checkpoints are kept in memory only** and do not persist across page reloads.

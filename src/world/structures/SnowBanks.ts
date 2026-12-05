@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { StructureType } from '../../config/world/heliportLayout';
+import type { StructureType } from '../../config/world/layoutTypes';
 import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
 import type { SeededRandom } from '../../utils/random';
 import type { ColliderSpec } from './PrefabKit';

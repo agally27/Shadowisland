@@ -91,7 +91,25 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - ✅ Fixes: SW gate prefab was rotated 90° to the wall (a pillar blocked the opening); outer-fence gap at gates near a corner produced a reversed piece across the opening; the cove footpath ended in a 2 m cut at the gate (now runs through to the south link)
 - 🟡 Rock outcrops reuse the crag mesh (faceted); bespoke sculpted rock assets would read better up close
 
-## Build 0.5: the final mission ✅ / 🟡
+## Build 0.6: the fortress ✅ / 🟡
+- ✅ Compact map: a ~400 m island, with the fortress on a steep mesa (about 20 m above the lowland) and the sniper vantage on a ridge crown across the valley, about 18 m above the mesa
+- ✅ Defences: inner wall with five towers and searchlights, a chain-link outer fence (blocks movement, not sight or rounds), a security strip, gatehouse, postern, cameras and an 11-guard garrison
+- ✅ Three ways in (main gate, west postern, north wall breach), each walked end to end by an automated walker and covered by an e2e test
+- ✅ Start on the rifle at the vantage; the `capture` objective (hold the command post for 20 s, drains when you leave)
+- ✅ Data for two sides: `SPAWNS.attacker` / `SPAWNS.defender`, `ENTRY_POINTS`, `CAPTURE_POINT`
+- 🟡 No guards on the tower platforms yet (searchlights only); guards still steer without a navmesh
+- 🟡 Wall walkways, ladders and climbable sections are not built
+
+## Next: two-player capture the fortress
+The goal is a match where one player attacks (as in single player) and the other defends the fortress with its AI garrison.
+
+1. **Netcode.** An authoritative server simulation (Node + the same Rapier/TypeScript game code, run headless) with WebSocket transport. Clients send input, and the server sends snapshots of the players, guards and objective state. A peer-to-peer WebRTC host is the cheaper first step for private matches.
+2. **The defender's role.** A commander view (top-down tactical map of the mesa) for posting and re-routing guards, moving searchlights, locking the postern and gate, and setting the alert level. The defender can also drop into first person as an extra guard.
+3. **Match rules.** Capture timer and contested capture (a defender in the room pauses it), attacker respawns or a single life, a round time limit, side swap, and scoring.
+4. **Visibility.** Server-side line of sight so neither client receives positions it should not see.
+5. **Lobby.** Create and join by code, choose sides, and a ready check.
+
+
 - ✅ Island reshaped: ~650 m, base on a cliff-ringed plateau; cove → gorge A → cliff ledge → gorge B → Spruce Ridge forest → overlook → south-west postern (walkable route verified end to end with an automated walker before the gorge rocks and denser forest went in)
 - ✅ Config: dense `forests`, configurable road `shoulder`, sight-line clearings below the overlook (`SIGHTLINE_CLEARINGS`)
 - ✅ Sniper rifle (`gameplay/SniperRifle.ts`): scope with FOV-true mil-dot reticle, simulated rounds (gravity, wind, flight time), sway, breath hold, recoil, bolt cycle, magazine and reload, procedural rifle sounds
