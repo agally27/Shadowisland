@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import type { TerrainHeightSampler } from '../terrain/TerrainHeightSampler';
 import type { PhysicsWorld } from '../../core/PhysicsWorld';
 import type { MaterialLibrary } from '../../rendering/MaterialLibrary';
-import { createCragGeometry, createPineGeometry, createRockGeometry, getBranchTexture, type PineGeometry } from './TreeFactory';
+import {
+  createCragGeometry, createPineGeometry, createRockGeometry, getBranchTexture, patchSpruceCards, SPRUCE_VARIANTS, type PineGeometry,
+} from './TreeFactory';
+import { SNOW_COVER_UNIFORMS } from '../../rendering/SnowCover';
 import { hash2, SeededRandom } from '../../utils/random';
 import { smoothstep } from '../../utils/math';
 
 const CELL = 256;
 const TREE_SPACING = 6.5;
-const VARIANTS = 2;
+const VARIANTS = SPRUCE_VARIANTS;
 
 interface Cell {
   ix: number;
@@ -85,8 +88,8 @@ export class VegetationSystem {
     this.group.name = 'vegetation';
     this.density = sampler.island.forestDensity ?? 1;
     this.treeGeo = {
-      high: Array.from({ length: VARIANTS }, (_, i) => createPineGeometry(seed + i * 17, 'high')),
-      low: Array.from({ length: VARIANTS }, (_, i) => createPineGeometry(seed + i * 17, 'low')),
+      high: Array.from({ length: VARIANTS }, (_, i) => createPineGeometry(seed + i * 17, 'high', i)),
+      low: Array.from({ length: VARIANTS }, (_, i) => createPineGeometry(seed + i * 17, 'low', i)),
     };
     this.rockGeo = createRockGeometry(seed + 3);
     this.cragGeo = createCragGeometry(seed + 4);
@@ -117,7 +120,10 @@ export class VegetationSystem {
         );
     };
     this.treeMaterial.onBeforeCompile = sway;
-    this.cardMaterial.onBeforeCompile = sway;
+    this.cardMaterial.onBeforeCompile = (shader) => {
+      sway(shader);
+      patchSpruceCards(shader, SNOW_COVER_UNIFORMS.uSnowAmount);
+    };
 
     for (let v = 0; v < VARIANTS; v++) {
       const core = new THREE.InstancedMesh(this.treeGeo.high[v]!.core, this.treeMaterial, HIGH_CAPACITY);
@@ -170,7 +176,6 @@ export class VegetationSystem {
     const ox = c.cx - CELL / 2;
     const oz = c.cz - CELL / 2;
     const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
     const b = this.colliderBounds;
 
     for (let gz = 0; gz < CELL; gz += TREE_SPACING) {
@@ -190,8 +195,9 @@ export class VegetationSystem {
         // Spruce cling to steeper ground inside the dense forests.
         if (nrm.y < (boost > 1.05 ? 0.76 : 0.82)) continue;
         const height = rng.range(7, 17) * (0.75 + forest * 0.35);
-        const width = height * rng.range(0.85, 1.15);
-        q.setFromAxisAngle(up, rng.next() * Math.PI * 2);
+        const width = height * rng.range(0.88, 1.12);
+        // Slight lean, as wind and soil creep leave real trees.
+        q.setFromEuler(new THREE.Euler(rng.range(-0.04, 0.04), rng.next() * Math.PI * 2, rng.range(-0.04, 0.04)));
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, s.h - 0.3, z), q, new THREE.Vector3(width, height, width));
         perVariant[rng.int(0, VARIANTS - 1)]!.push(m);
         if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) {

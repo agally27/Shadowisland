@@ -7,11 +7,12 @@ import { SeededRandom } from '../../utils/random';
  * geometry (needles + snow load + trunk) per variant and LOD so trees render
  * as a single instanced draw call per cell/variant/LOD.
  */
-const NEEDLE_DARK = new THREE.Color(0.03, 0.06, 0.045);
-const NEEDLE_LIGHT = new THREE.Color(0.06, 0.105, 0.075);
+// Arctic spruce foliage is very dark blue-green; snow carries the brightness.
+const NEEDLE_DARK = new THREE.Color(0.016, 0.034, 0.028);
+const NEEDLE_LIGHT = new THREE.Color(0.04, 0.072, 0.055);
 const SNOW = new THREE.Color(0.86, 0.9, 0.96);
 export const TREE_SNOW_COLOR = SNOW;
-const TRUNK = new THREE.Color(0.16, 0.11, 0.08);
+const TRUNK = new THREE.Color(0.12, 0.095, 0.08);
 
 function paint(geo: THREE.BufferGeometry, fn: (y: number, ny: number, i: number) => THREE.Color): void {
   const pos = geo.attributes['position'] as THREE.BufferAttribute;
@@ -37,105 +38,200 @@ function stripToCommon(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 export interface PineGeometry {
   /** Opaque trunk + inner foliage mass (vertex coloured). */
   core: THREE.BufferGeometry;
-  /** Alpha-tested branch cards (uv + vertex colour); null for low LOD. */
+  /** Alpha-tested branch sprays (uv + vertex colour); null for low LOD. */
   cards: THREE.BufferGeometry | null;
 }
 
-/**
- * Snow-laden spruce: a dark inner foliage mass for silhouette density plus
- * whorls of drooping, alpha-tested branch cards textured with procedurally
- * drawn needles and snow clumps. Low LOD is cones only.
- */
-export function createPineGeometry(seed: number, detail: 'high' | 'low'): PineGeometry {
-  const rng = new SeededRandom(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  const height = 1; // unit height, scaled per instance
-  const radial = detail === 'high' ? 9 : 5;
-  const tiers = detail === 'high' ? 7 + rng.int(0, 2) : 3;
-  const coreScale = detail === 'high' ? 0.72 : 1;
+/** Shape of one tree variant (all in units of tree height). */
+interface SpruceShape {
+  /** Crown radius at its widest (bottom whorl). */
+  maxRadius: number;
+  /** Height where the live crown starts (bare trunk below). */
+  crownBase: number;
+  /** Profile exponent: >1 narrows faster toward the top (spire). */
+  taper: number;
+  /** Number of branch whorls (high LOD). */
+  whorls: number;
+  /** Fraction of branches missing (older, wind-thinned trees). */
+  gaps: number;
+  /** How far branch tips hang down (× branch length). */
+  droop: number;
+}
 
-  const trunk = new THREE.CylinderGeometry(0.01, 0.026, height * 0.4, detail === 'high' ? 6 : 4);
-  trunk.translate(0, height * 0.2, 0);
+const SHAPES: readonly SpruceShape[] = [
+  { maxRadius: 0.23, crownBase: 0.07, taper: 0.95, whorls: 16, gaps: 0.06, droop: 0.32 },  // classic spruce
+  { maxRadius: 0.27, crownBase: 0.05, taper: 0.88, whorls: 15, gaps: 0.04, droop: 0.38 },  // full, heavy-limbed
+  { maxRadius: 0.2, crownBase: 0.1, taper: 1.05, whorls: 17, gaps: 0.1, droop: 0.45 },     // narrow Arctic spire
+  { maxRadius: 0.22, crownBase: 0.13, taper: 1.0, whorls: 14, gaps: 0.2, droop: 0.4 },     // old, wind-thinned
+];
+export const SPRUCE_VARIANTS = SHAPES.length;
+
+/**
+ * Snow-laden Arctic spruce.
+ *
+ * - **Silhouette:** a narrow spire whose radius follows a per-variant
+ *   profile, with irregular whorls of drooping branches and a bare trunk
+ *   below the crown.
+ * - **High LOD:** branch sprays (pairs of crossed, drooping alpha cards, so a
+ *   branch has volume from every angle) around a small, very dark inner mass
+ *   that stops you seeing through the crown. Snow is applied in the shader to
+ *   upward-facing card sides only (see `patchSpruceCards`), so undersides stay
+ *   dark.
+ * - **Low LOD:** a jagged "sawtooth" spindle: each whorl flares out and down,
+ *   with angular noise, and snow on the upper ledges.
+ */
+export function createPineGeometry(seed: number, detail: 'high' | 'low', variant = 0): PineGeometry {
+  const rng = new SeededRandom(seed);
+  const shape = SHAPES[variant % SHAPES.length]!;
+  const high = detail === 'high';
+  const parts: THREE.BufferGeometry[] = [];
+
+  const radiusAt = (f: number) => shape.maxRadius * Math.pow(Math.max(0, 1 - f), shape.taper);
+  // Whorl heights from the crown base to just below the leader, slightly irregular spacing.
+  const whorlCount = high ? shape.whorls : 6;
+  const whorls: Array<{ y: number; r: number }> = [];
+  for (let j = 0; j < whorlCount; j++) {
+    const t = j / whorlCount;
+    const y = shape.crownBase + (0.965 - shape.crownBase) * Math.pow(t, 0.85) + (rng.next() - 0.5) * 0.012;
+    whorls.push({ y, r: Math.max(0.018, radiusAt(y)) * (0.85 + rng.next() * 0.3) });
+  }
+
+  const trunk = new THREE.CylinderGeometry(0.004, 0.022, 0.97, high ? 7 : 4, 1);
+  trunk.translate(0, 0.485, 0);
   paint(trunk, () => TRUNK);
   parts.push(stripToCommon(trunk));
 
-  const tmp = new THREE.Color();
-  const tierInfo: Array<{ y: number; h: number; r: number }> = [];
-  for (let t = 0; t < tiers; t++) {
-    const f = t / (tiers - 1 || 1);
-    const baseY = height * (0.1 + f * 0.72);
-    const tierH = height * (0.32 - f * 0.13);
-    const radius = height * (0.28 - f * 0.21) * (0.9 + rng.next() * 0.2);
-    tierInfo.push({ y: baseY, h: tierH, r: radius });
-    const cone = new THREE.ConeGeometry(radius * coreScale, tierH, radial, detail === 'high' ? 2 : 1, true);
-    const pos = cone.attributes['position'] as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const atRim = y < -tierH * 0.45;
-      const jag = 1 + (rng.next() - 0.5) * (atRim ? 0.4 : 0.15);
-      pos.setXYZ(i, x * jag, y - (atRim ? rng.next() * tierH * 0.2 : 0), z * jag);
+  // Sawtooth spindle: at each whorl the mass flares out and hangs down, then
+  // pulls in toward the next whorl. Angular noise breaks up the outline.
+  const radial = high ? 5 : 5;
+  // High LOD: a small dark mass that only blocks see-through; the sprays make the shape.
+  const scale = high ? 0.3 : 0.92;
+  const noise = Array.from({ length: radial }, () => 0.75 + rng.next() * 0.5);
+  const rings: Array<{ y: number; r: number; jitter: number[] }> = [];
+  // The hidden high-LOD mass only needs every other whorl.
+  const massWhorls = high ? whorls.filter((_, j) => j % 2 === 0) : whorls;
+  massWhorls.forEach((w, j) => {
+    const next = massWhorls[j + 1]?.y ?? 0.985;
+    const jitter = Array.from({ length: radial }, (_, k) => noise[k]! * (0.8 + rng.next() * 0.4));
+    // Outer, drooped edge of this whorl, then the inner neck just above it.
+    rings.push({ y: w.y - w.r * shape.droop * 0.5, r: w.r * scale, jitter });
+    rings.push({ y: w.y + (next - w.y) * 0.25, r: w.r * scale * (high ? 0.75 : 0.38), jitter: jitter.map((v) => 0.9 + (v - 1) * 0.3) });
+  });
+  rings.push({ y: 1, r: 0, jitter: new Array<number>(radial).fill(1) });
+  const verts: number[] = [];
+  const ringPoint = (ring: { y: number; r: number; jitter: number[] }, k: number, rot: number) => {
+    const a = (k / radial) * Math.PI * 2 + rot;
+    const r = ring.r * ring.jitter[k % radial]!;
+    return [Math.cos(a) * r, ring.y, Math.sin(a) * r] as const;
+  };
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r0 = rings[i]!;
+    const r1 = rings[i + 1]!;
+    const rot0 = i * 0.37;
+    const rot1 = (i + 1) * 0.37;
+    for (let k = 0; k < radial; k++) {
+      const a = ringPoint(r0, k, rot0);
+      const b = ringPoint(r0, k + 1, rot0);
+      const c = ringPoint(r1, k, rot1);
+      const d = ringPoint(r1, k + 1, rot1);
+      verts.push(...a, ...c, ...b, ...b, ...c, ...d);
     }
-    cone.computeVertexNormals();
-    cone.rotateY(rng.next() * Math.PI);
-    cone.translate(0, baseY + tierH / 2, 0);
-    paint(cone, (y, ny) => {
-      const local = (y - baseY) / tierH;
-      tmp.copy(NEEDLE_DARK).lerp(NEEDLE_LIGHT, local * 0.6);
-      const snow = Math.max(0, Math.min(1, (ny - 0.3) * 2.2)) * (0.45 + local * 0.5) * (detail === 'high' ? 0.75 : 1.1);
-      return tmp.lerp(SNOW, Math.min(1, snow));
-    });
-    parts.push(stripToCommon(cone));
   }
+  const spindle = new THREE.BufferGeometry();
+  spindle.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  spindle.computeVertexNormals();
+  const tmp = new THREE.Color();
+  paint(spindle, (y, ny) => {
+    // Inner mass (high LOD) stays nearly black; the far LOD carries the snow itself.
+    if (high) return tmp.copy(NEEDLE_DARK).multiplyScalar(0.6);
+    tmp.copy(NEEDLE_DARK).lerp(NEEDLE_LIGHT, 0.3 + y * 0.4);
+    const snow = THREE.MathUtils.clamp((ny - 0.25) * 2.4, 0, 1) * (high ? 0.25 : 0.85) * (0.6 + rng.next() * 0.4);
+    return tmp.lerp(SNOW, snow);
+  });
+  parts.push(spindle);
   const core = mergeGeometries(parts, false)!;
   core.computeBoundingSphere();
-  if (detail === 'low') return { core, cards: null };
+  if (!high) return { core, cards: null };
 
-  // Branch whorls: horizontal-ish cards radiating from the trunk, drooping.
+  // Branch sprays: per whorl, branches radiate from the trunk, each a pair of
+  // crossed cards (one lying flat, one rolled about the branch axis).
   const cards: THREE.BufferGeometry[] = [];
-  tierInfo.forEach((tier, ti) => {
-    const count = Math.max(4, Math.round(8 - ti * 0.6));
+  const addCard = (len: number, width: number, droop: number, roll: number, yaw: number, y: number, lift: number, shade: number) => {
+    const card = new THREE.PlaneGeometry(len, width, 2, 1);
+    card.rotateX(-Math.PI / 2);
+    card.rotateX(roll);
+    card.translate(len / 2, 0, 0);
+    const pos = card.attributes['position'] as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i) / len;
+      // Rise a little from the trunk, sag through the middle, tip turns up slightly.
+      const sag = lift * u * len - u * u * len * droop + Math.pow(u, 4) * len * droop * 0.35;
+      pos.setY(i, pos.getY(i) + sag);
+    }
+    card.computeVertexNormals();
+    card.rotateY(yaw);
+    card.translate(0, y, 0);
+    const uv = card.attributes['uv'] as THREE.BufferAttribute;
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      // Self-shadowing: dark near the trunk and low in the crown.
+      const v = shade * (0.45 + uv.getX(i) * 0.6);
+      colors.set([v, v, v], i * 3);
+    }
+    card.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    cards.push(card);
+  };
+  whorls.forEach((w, j) => {
+    const f = j / whorls.length;
+    const count = Math.max(3, Math.round(7 - f * 3.5));
     const offset = rng.next() * Math.PI * 2;
+    const shade = 0.6 + f * 0.45;
     for (let c = 0; c < count; c++) {
-      const len = tier.r * (1.05 + rng.next() * 0.3);
-      const width = Math.max(0.06, tier.r * 0.85);
-      const card = new THREE.PlaneGeometry(len, width, 2, 1);
-      card.rotateX(-Math.PI / 2);
-      card.translate(len / 2, 0, 0);
-      // Droop increases toward the tip (bend the outer vertices down).
-      const pos = card.attributes['position'] as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
-        const u = pos.getX(i) / len;
-        pos.setY(i, pos.getY(i) - u * u * len * (0.35 + rng.next() * 0.1) - u * len * 0.15);
+      if (rng.next() < shape.gaps * (1 - f)) continue;
+      // Uneven branch lengths and heights break up the whorls' regular tiers.
+      const len = Math.max(0.03, w.r * (0.7 + rng.next() * 0.6));
+      const by = w.y + (rng.next() - 0.5) * 0.035;
+      const yaw = offset + (c / count) * Math.PI * 2 + (rng.next() - 0.5) * 0.5;
+      const droop = shape.droop * (0.8 + rng.next() * 0.4);
+      const lift = 0.15 + f * 0.35;
+      const roll = (rng.next() < 0.5 ? -1 : 1) * (0.9 + rng.next() * 0.4);
+      addCard(len, len * 0.75, droop, 0, yaw, by, lift, shade);
+      addCard(len * 0.85, len * 0.55, droop * 0.9, roll, yaw + (rng.next() - 0.5) * 0.2, by - len * 0.03, lift, shade * 0.9);
+      // Inner filler spray between whorls: no see-through gaps near the trunk.
+      if (rng.next() < 0.3) {
+        addCard(len * 0.6, len * 0.5, droop * 0.6, (rng.next() - 0.5) * 0.8, yaw + Math.PI / count, by + len * 0.12, lift, shade * 0.75);
       }
-      card.computeVertexNormals();
-      card.rotateY(offset + (c / count) * Math.PI * 2 + (rng.next() - 0.5) * 0.4);
-      card.translate(0, tier.y + tier.h * (0.55 + rng.next() * 0.2), 0);
-      // Darker toward the trunk (self-occlusion).
-      const uv = card.attributes['uv'] as THREE.BufferAttribute;
-      const colors = new Float32Array(pos.count * 3);
-      for (let i = 0; i < pos.count; i++) {
-        const u = uv.getX(i);
-        const v = 0.55 + u * 0.5;
-        colors.set([v, v, v], i * 3);
-      }
-      card.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      cards.push(card);
     }
   });
+  // Leader: a small upright tuft at the very top.
+  for (let k = 0; k < 3; k++) {
+    const card = new THREE.PlaneGeometry(0.03, 0.07);
+    card.translate(0, 0.95, 0);
+    card.rotateY((k / 3) * Math.PI);
+    card.setAttribute('uv', new THREE.Float32BufferAttribute([0.9, 1, 0.9, 0, 0.2, 1, 0.2, 0], 2));
+    const colors = new Float32Array(12).fill(1);
+    card.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    cards.push(card);
+  }
   const cardGeo = mergeGeometries(cards, false)!;
   cardGeo.computeBoundingSphere();
   return { core, cards: cardGeo };
 }
 
 let branchTexture: THREE.Texture | null = null;
+let snowTexture: THREE.Texture | null = null;
+const TEX_W = 256;
+const TEX_H = 128;
 
-/** Procedurally painted spruce branch with snow clumps (alpha). */
+/**
+ * Spruce spray: a main stem along U with alternating side shoots, each
+ * covered in short, dense needles (darker inside, lighter tips), tapering to
+ * the tip. Alpha cut-out. No snow: snow is a separate layer (`getBranchSnowTexture`).
+ */
 export function getBranchTexture(): THREE.Texture {
   if (branchTexture) return branchTexture;
-  const W = 256;
-  const H = 128;
+  const W = TEX_W;
+  const H = TEX_H;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -143,68 +239,106 @@ export function getBranchTexture(): THREE.Texture {
   const rng = new SeededRandom(4242);
   c.clearRect(0, 0, W, H);
   c.lineCap = 'round';
-  // Main stem along U; side twigs; dense needles tapering to the tip.
-  const stem = (x0: number, y0: number, x1: number, y1: number, w: number) => {
-    c.strokeStyle = '#2b2119';
+  const line = (x0: number, y0: number, x1: number, y1: number, w: number, color: string) => {
+    c.strokeStyle = color;
     c.lineWidth = w;
     c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
   };
-  stem(0, H / 2, W * 0.97, H / 2 + 2, 3);
-  const twigs: Array<[number, number, number, number]> = [];
-  for (let i = 0; i < 14; i++) {
-    const x = (i / 14) * W * 0.9 + 6;
-    const side = i % 2 === 0 ? -1 : 1;
-    const span = (H / 2 - 6) * (1 - x / W) * (0.8 + rng.next() * 0.3);
-    const x1 = x + span * 0.7;
-    const y1 = H / 2 + side * span;
-    stem(x, H / 2, x1, y1, 1.5);
-    twigs.push([x, H / 2, x1, y1]);
+  // Outline of the spray: widest a third of the way out, rounded tip.
+  const halfWidth = (x: number) => (H / 2 - 4) * Math.sin(Math.min(1, x / W) * Math.PI * 0.92 + 0.25) * (1 - (x / W) * 0.35);
+  const shoots: Array<[number, number, number, number]> = [[0, H / 2, W * 0.98, H / 2]];
+  for (let x = 8; x < W * 0.92; x += 9 + rng.next() * 6) {
+    for (const side of [-1, 1]) {
+      const span = halfWidth(x) * (0.75 + rng.next() * 0.3);
+      shoots.push([x, H / 2, x + span * (0.9 + rng.next() * 0.4), H / 2 + side * span]);
+    }
   }
-  const needle = (x: number, y: number, a: number, l: number) => {
-    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke();
-  };
-  for (const [x0, y0, x1, y1] of [[0, H / 2, W * 0.97, H / 2] as [number, number, number, number], ...twigs]) {
-    const steps = Math.hypot(x1 - x0, y1 - y0) / 1.6;
-    const dir = Math.atan2(y1 - y0, x1 - x0);
-    for (let s = 0; s < steps; s++) {
-      const t = s / steps;
-      const x = x0 + (x1 - x0) * t;
-      const y = y0 + (y1 - y0) * t;
-      const taper = 1 - (x / W) * 0.6;
-      for (const side of [-1, 1]) {
-        const g = 40 + rng.next() * 35;
-        c.strokeStyle = `rgb(${g * 0.45},${g},${g * 0.62})`;
-        c.lineWidth = 2;
-        needle(x, y, dir + side * (0.9 + rng.next() * 0.4), (7 + rng.next() * 5) * taper);
+  // Twigs first (dark), then needles in two passes: dark inner, lighter outer.
+  for (const [x0, y0, x1, y1] of shoots) line(x0, y0, x1, y1, x0 === 0 ? 3 : 1.4, '#231a14');
+  for (const pass of [0, 1]) {
+    for (const [x0, y0, x1, y1] of shoots) {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const dir = Math.atan2(y1 - y0, x1 - x0);
+      const steps = len / (pass === 0 ? 1.3 : 2.2);
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps;
+        const x = x0 + (x1 - x0) * t;
+        const y = y0 + (y1 - y0) * t;
+        const nl = (pass === 0 ? 5 : 3.5) * (1 - t * 0.4) * (0.7 + rng.next() * 0.6);
+        for (const side of [-1, 1]) {
+          const g = pass === 0 ? 26 + rng.next() * 18 : 48 + rng.next() * 30;
+          const a = dir + side * (0.7 + rng.next() * 0.5) + (pass === 1 ? -0.25 * side : 0);
+          line(x, y, x + Math.cos(a) * nl, y + Math.sin(a) * nl, pass === 0 ? 1.8 : 1.2, `rgb(${g * 0.42},${g},${g * 0.7})`);
+        }
       }
     }
   }
-  // Snow clumps resting on top of the branch.
-  // Elongated drifts lying along the stem and twigs, not round blobs.
-  c.globalAlpha = 0.85;
-  for (let i = 0; i < 70; i++) {
-    const x = rng.range(4, W * 0.9);
-    const spread = (H / 2) * (1 - x / W) * 0.75;
-    const y = H / 2 + rng.range(-spread, spread);
-    const r = rng.range(3, 7) * (1 - (x / W) * 0.4);
-    c.save();
-    c.translate(x, y);
-    c.rotate(rng.range(-0.35, 0.35) + (y > H / 2 ? 0.5 : -0.5) * (1 - x / W));
-    c.scale(3.2, 1);
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
-    g.addColorStop(0, 'rgba(236,241,248,0.95)');
-    g.addColorStop(0.6, 'rgba(222,230,240,0.7)');
-    g.addColorStop(1, 'rgba(222,230,240,0)');
-    c.fillStyle = g;
-    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
-    c.restore();
-  }
-  c.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   branchTexture = tex;
   return tex;
+}
+
+/**
+ * Snow lying on a spray: elongated drifts along the stem and shoots, heavier
+ * toward the trunk, clumped rather than uniform. Alpha = coverage.
+ */
+export function getBranchSnowTexture(): THREE.Texture {
+  if (snowTexture) return snowTexture;
+  const W = TEX_W;
+  const H = TEX_H;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d')!;
+  const rng = new SeededRandom(777);
+  c.clearRect(0, 0, W, H);
+  for (let i = 0; i < 95; i++) {
+    const x = Math.pow(rng.next(), 1.3) * W * 0.92 + 4;
+    const spread = (H / 2) * (1 - x / W) * 0.8;
+    const y = H / 2 + rng.range(-spread, spread);
+    const r = rng.range(4, 9) * (1 - (x / W) * 0.45);
+    c.save();
+    c.translate(x, y);
+    c.rotate(rng.range(-0.3, 0.3) + (y > H / 2 ? 0.45 : -0.45) * (1 - x / W));
+    c.scale(2.6, 1);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.55, 'rgba(255,255,255,0.85)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  snowTexture = tex;
+  return tex;
+}
+
+/**
+ * Snow on spruce sprays: on the upward-facing side of each card the snow
+ * layer covers the needles (and fills small gaps between them); undersides
+ * and steep cards stay dark. Amount follows the global snow cover.
+ */
+export function patchSpruceCards(shader: THREE.WebGLProgramParametersWithUniforms, snowAmount: { value: number }): void {
+  shader.uniforms['uBranchSnow'] = { value: getBranchSnowTexture() };
+  shader.uniforms['uSnowAmount'] = snowAmount;
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform sampler2D uBranchSnow;\nuniform float uSnowAmount;')
+    .replace(
+      '#include <alphatest_fragment>',
+      `{
+        vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        float side = gl_FrontFacing ? 1.0 : -1.0;
+        float facing = dot(normalize(vNormal) * side, upV);
+        float snow = texture2D(uBranchSnow, vMapUv).a * smoothstep(0.05, 0.55, facing) * clamp(uSnowAmount * 1.3, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88) * clamp(0.35 + vColor.r * 0.7, 0.5, 1.05), snow);
+        diffuseColor.a = max(diffuseColor.a, snow * 0.9);
+      }
+      #include <alphatest_fragment>`,
+    );
 }
 
 /** Low boulder with snow cap. */

@@ -28,6 +28,8 @@ export interface ShadowIslandDebugApi {
   ground(x: number, z: number): number;
   /** Current wind (m/s incl. gusts), gust 0..1, steady wind, fog density. */
   weather(): { wind: [number, number]; gust: number; prevailing: [number, number]; fog: number; snowLights: number; snowBeams: number; glows: number };
+  /** Tree trunks (x, y, z) within r metres of (x, z), nearest first. */
+  trees(x: number, z: number, r: number): Array<[number, number, number]>;
   /** Start a wind gust now (peak 0..1). */
   forceGust(peak?: number): void;
   inventory(): string[];
@@ -134,6 +136,10 @@ export function installDebugApi(game: Game): void {
         snowLights: u.uLampCount.value, snowBeams: u.uBeamCount.value, glows: game.glows.mesh.visible ? game.glows.mesh.count : 0,
       };
     },
+    trees: (x, z, r) => game.world.vegetation.trunkPositions
+      .filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r)
+      .sort((a, b) => (a.x - x) ** 2 + (a.z - z) ** 2 - ((b.x - x) ** 2 + (b.z - z) ** 2))
+      .map((p) => [p.x, p.y, p.z] as [number, number, number]),
     forceGust: (peak = 1) => game.atmosphere.wind.forceGust(peak),
     inventory: () => game.inventory.list().map((i) => i.id),
     renderInfo: () => ({

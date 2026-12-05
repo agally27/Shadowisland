@@ -2,6 +2,8 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
+> **Trees (after 0.6.1).** The spruce forest has been rebuilt: four variants (classic, full, narrow Arctic spire and wind-thinned) with a narrow, irregular silhouette and drooping branch sprays made of crossed cards, so trees have volume from every angle. Snow lies on top of the branches only, undersides stay dark, and the far version is a jagged layered spindle instead of stacked cones.
+>
 > **Build 0.6.1 (cinematic Arctic blizzard).** Weather and lighting upgrade on top of the fortress map; gameplay is unchanged.
 > - **Wind and gusts:** a prevailing wind wanders slowly (about ±20°). Gusts build up, hold and fade, veering the wind and nearly doubling its speed. While a gust passes, snow density rises and fog thickens by up to ~50%, then clears again. Ballistics and the scope's wind reading still use the steady weather wind, so shots stay predictable.
 > - **Snow in four layers:** main falling snow, a far layer for depth, a near layer of larger soft flakes crossing the lens, and new **blowing snow** that skims and bounces along the ground. Fast flakes smear into diagonal or horizontal streaks, snow curls and lifts in the lee of buildings and towers, and turbulence grows in gusts.
