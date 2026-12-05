@@ -264,7 +264,7 @@ export const FORTRESS_STRUCTURES: readonly StructurePlacement[] = [
   { type: 'lampPost', x: 22, z: -22, rotation: 180 },
 
   // --- Outside: the strip, the mesa edge and the valley.
-  { type: 'floodMast', x: -72, z: -30 },
+  { type: 'floodMast', x: -76, z: -46 },
   { type: 'floodMast', x: 72, z: 20 },
   { type: 'cctvPost', x: 64, z: -40, rotation: 90 },
   ...rocks([
@@ -298,7 +298,7 @@ export const FORTRESS_GUARDS: readonly GuardPlacement[] = [
     route: [{ x: 66, z: -42, wait: 3 }, { x: 66, z: 0 }, { x: 66, z: 42, wait: 3 }],
   },
   // Main gate: one inside the gatehouse, one at the fence gap.
-  { id: 'g-gate', mode: 'stationary', route: [{ x: 8, z: 46 }], facing: 180, perception: { range: 32, fovDeg: 95 } },
+  { id: 'g-gate', mode: 'stationary', route: [{ x: 15, z: 44 }], facing: 180, perception: { range: 32, fovDeg: 95 } },
   { id: 'g-gate-outer', mode: 'stationary', route: [{ x: 20, z: 64 }], facing: 160, perception: { range: 30, fovDeg: 100 } },
   // Command post door.
   { id: 'g-cmd', mode: 'stationary', route: [{ x: 12, z: -23 }], facing: 180, perception: { range: 26, fovDeg: 110 } },

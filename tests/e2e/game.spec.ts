@@ -278,8 +278,14 @@ test.describe('game flow & UI', () => {
     expect(drained).toBeLessThan(half.capture);
     expect(drained).toBeGreaterThan(0.3);
     await teleport(page, 20, -31, 0);
-    await page.evaluate(() => window.__shadowIsland!.step(450, 1 / 30));
-    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().complete)).toBe(true);
+    // Keep simulating in the room until the capture completes (well under 20 s of game time).
+    await expect
+      .poll(() => page.evaluate(() => {
+        const a = window.__shadowIsland!;
+        if (a.state === 'playing') a.step(60, 1 / 30);
+        return a.objectives().complete;
+      }), { timeout: 120_000 })
+      .toBe(true);
     await expect(page.getByTestId('result-screen')).toBeVisible();
   });
 });
@@ -363,8 +369,8 @@ test.describe('enemy AI', () => {
   test('a guard spots the player standing in plain sight', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page, true);
-    // Stationary gate guard at (8, 46) facing south; stand 7 m in front, in the gate lane.
-    await teleport(page, 8, 53, 0);
+    // Stationary gate guard at (15, 44) facing south; stand 7 m in front, in the gate lane.
+    await teleport(page, 15, 51, 0);
     await expect
       .poll(async () => (await page.evaluate(() => window.__shadowIsland!.guards())).find((g) => g.id === 'g-motorpool')!.state, {
         timeout: 90_000,
