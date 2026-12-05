@@ -489,4 +489,44 @@ test.describe('touch devices', () => {
     await page.locator('.touch-pause').tap();
     await expect.poll(() => page.evaluate(() => window.__shadowIsland!.state)).toBe('paused');
   });
+
+  test('scope zooms in and back out with the touch buttons and a pinch, and exits', async ({ page }) => {
+    await bootGame(page, 'quality=low&test=1&touch=1');
+    await page.evaluate(() => window.__shadowIsland!.setAIEnabled(false));
+    await page.getByTestId('start-button').tap();
+    await teleport(page, -63, 439, 96);
+    const fov = () => page.evaluate(() => window.__shadowIsland!.rifle().fov);
+    const btn = (name: string) => page.getByRole('button', { name, exact: true });
+    await expect(btn('Zoom +')).toBeHidden();
+    await btn('Scope').tap();
+    await expect(btn('Zoom +')).toBeVisible();
+    const widest = await fov();
+    await btn('Zoom +').tap();
+    await btn('Zoom +').tap();
+    await expect.poll(fov).toBeLessThan(widest);
+    const tightest = await fov();
+    // Zooming out must always be possible.
+    await btn('Zoom −').tap();
+    await expect.poll(fov).toBeGreaterThan(tightest);
+    await btn('Zoom −').tap();
+    await expect.poll(fov).toBe(widest);
+    // Pinch on the look side: spread zooms in, pinch zooms out.
+    const cdp = await page.context().newCDPSession(page);
+    const pinch = async (from: number, to: number) => {
+      const c = { x: 480, y: 170 };
+      const pts = (d: number) => [{ x: c.x - d, y: c.y, id: 1 }, { x: c.x + d, y: c.y, id: 2 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts(from)[0]!] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(from) });
+      for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(from + ((to - from) * i) / 8) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await frames(page, 3);
+    };
+    await pinch(15, 75);
+    await expect.poll(fov).toBeLessThan(widest);
+    await pinch(75, 15);
+    await expect.poll(fov).toBe(widest);
+    await btn('Exit').tap();
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.rifle().scoped)).toBe(false);
+    await expect(btn('Jump')).toBeVisible();
+  });
 });

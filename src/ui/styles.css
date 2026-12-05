@@ -218,3 +218,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05080c; col
 .hud.scoped .status, .hud.scoped .zone-title { display: none; }
 .touch-buttons.touch-rifle { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 152px); grid-template-columns: repeat(2, 56px); gap: 10px; }
 .touch-rifle .touch-btn { width: 56px; height: 56px; font-size: 10px; }
+.touch-controls:not(.scoped) .touch-btn.scoped-only { display: none; }
+.touch-controls.scoped .touch-buttons:not(.touch-rifle) .touch-btn:nth-child(n+3) { display: none; } /* Jump, Use */
+.touch-controls.scoped .touch-buttons.touch-rifle { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 76px); }
+.touch-rifle .touch-btn.fire { border-color: rgba(255, 140, 120, 0.7); }
+/* Touch: keep the scope read-outs clear of the button columns. */
+.is-touch .scope-info.right { right: 176px; }
+.is-touch .scope-info { bottom: max(18px, env(safe-area-inset-bottom)); }
+.touch-controls.scoped .touch-hint { display: none; }

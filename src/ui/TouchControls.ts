@@ -11,7 +11,8 @@ export const TOUCH_CODES = {
   aim: 'TouchAim',
   fire: 'TouchFire',
   reload: 'TouchReload',
-  zoom: 'TouchZoom',
+  zoomIn: 'TouchZoomIn',
+  zoomOut: 'TouchZoomOut',
 } as const;
 
 /** True on phones and tablets (coarse primary pointer), or with ?touch=1. */
@@ -37,6 +38,11 @@ export class TouchControls {
   private stickId: number | null = null;
   private stickOrigin = { x: 0, y: 0 };
   private lookId: number | null = null;
+  /** Second finger on the look side: pinch adjusts the scope zoom. */
+  private pinchId: number | null = null;
+  private pinchPos = { x: 0, y: 0 };
+  private pinchStart = 0;
+  private scopeButton!: HTMLButtonElement;
   private lookLast = { x: 0, y: 0 };
   private readonly toggles = new Map<string, HTMLButtonElement>();
 
@@ -62,10 +68,12 @@ export class TouchControls {
     this.holdButton(buttons, 'Use', TOUCH_CODES.interact);
     // Rifle: scope toggles, fire / zoom / reload are presses (Run steadies the breath while scoped).
     const rifle = el('div', 'touch-buttons touch-rifle', undefined, this.root);
-    this.holdButton(rifle, 'Scope', TOUCH_CODES.aim);
-    this.holdButton(rifle, 'Zoom', TOUCH_CODES.zoom);
+    this.scopeButton = this.holdButton(rifle, 'Scope', TOUCH_CODES.aim);
     this.holdButton(rifle, 'Reload', TOUCH_CODES.reload);
-    this.holdButton(rifle, 'Fire', TOUCH_CODES.fire);
+    // Scoped only: explicit zoom out / in (pinch on the look side works too) and Fire.
+    this.holdButton(rifle, 'Zoom −', TOUCH_CODES.zoomOut, 'scoped-only');
+    this.holdButton(rifle, 'Zoom +', TOUCH_CODES.zoomIn, 'scoped-only');
+    this.holdButton(rifle, 'Fire', TOUCH_CODES.fire, 'scoped-only fire');
     const pause = el('button', 'touch-btn touch-pause', 'II', this.root);
     pause.type = 'button';
     pause.setAttribute('aria-label', 'Pause');
@@ -79,7 +87,7 @@ export class TouchControls {
 
   /** Releases every virtual key and the stick (on pause / menus). */
   reset(): void {
-    this.stickId = this.lookId = null;
+    this.stickId = this.lookId = this.pinchId = null;
     this.stickBase.classList.add('hidden');
     this.input.setAnalogMove(0, 0);
     for (const code of Object.values(TOUCH_CODES)) this.input.setKey(code, false);
@@ -103,10 +111,20 @@ export class TouchControls {
     });
   }
 
-  private holdButton(parent: HTMLElement, label: string, code: string): void {
-    const b = el('button', 'touch-btn', label, parent);
+  private holdButton(parent: HTMLElement, label: string, code: string, extra = ''): HTMLButtonElement {
+    const b = el('button', `touch-btn ${extra}`.trim(), label, parent);
     b.type = 'button';
+    b.setAttribute('aria-label', label);
     this.bindPress(b, code);
+    return b;
+  }
+
+  /** Scoped: show zoom − / + and Fire, hide Jump / Use, relabel Scope. */
+  setScoped(on: boolean): void {
+    this.root.classList.toggle('scoped', on);
+    this.scopeButton.textContent = on ? 'Exit' : 'Scope';
+    this.scopeButton.setAttribute('aria-label', on ? 'Exit' : 'Scope');
+    this.pinchId = null;
   }
 
   private bindPress(b: HTMLButtonElement, code: string): void {
@@ -139,7 +157,14 @@ export class TouchControls {
 
   private readonly onLookDown = (e: PointerEvent): void => {
     e.preventDefault();
-    if (this.lookId !== null) return;
+    if (this.lookId !== null) {
+      if (this.pinchId === null) {
+        this.pinchId = e.pointerId;
+        this.pinchPos = { x: e.clientX, y: e.clientY };
+        this.pinchStart = Math.hypot(e.clientX - this.lookLast.x, e.clientY - this.lookLast.y);
+      }
+      return;
+    }
     this.lookId = e.pointerId;
     this.lookLast = { x: e.clientX, y: e.clientY };
   };
@@ -159,6 +184,17 @@ export class TouchControls {
       const mag = Math.min(1, len / JOYSTICK_RADIUS);
       const k = mag < 0.15 ? 0 : 1 / JOYSTICK_RADIUS;
       this.input.setAnalogMove(dx * k, -dy * k);
+    } else if (e.pointerId === this.pinchId || (e.pointerId === this.lookId && this.pinchId !== null)) {
+      e.preventDefault();
+      if (e.pointerId === this.pinchId) this.pinchPos = { x: e.clientX, y: e.clientY };
+      else this.lookLast = { x: e.clientX, y: e.clientY };
+      // Spreading the fingers zooms in, pinching zooms out: one step per 45 px.
+      const d = Math.hypot(this.pinchPos.x - this.lookLast.x, this.pinchPos.y - this.lookLast.y);
+      const steps = Math.trunc((d - this.pinchStart) / 45);
+      if (steps !== 0) {
+        this.input.injectWheel(-steps);
+        this.pinchStart += steps * 45;
+      }
     } else if (e.pointerId === this.lookId) {
       e.preventDefault();
       this.input.injectMouseDelta((e.clientX - this.lookLast.x) * LOOK_SCALE, (e.clientY - this.lookLast.y) * LOOK_SCALE);
@@ -171,8 +207,11 @@ export class TouchControls {
       this.stickId = null;
       this.stickBase.classList.add('hidden');
       this.input.setAnalogMove(0, 0);
+    } else if (e.pointerId === this.pinchId) {
+      this.pinchId = null;
     } else if (e.pointerId === this.lookId) {
       this.lookId = null;
+      this.pinchId = null;
     }
   };
 }

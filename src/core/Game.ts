@@ -171,7 +171,10 @@ export class Game {
       this.ui.result.show('failed', 'Graphics context lost', 'The browser reset the graphics device. Reload the page to continue.', [['Reload', () => location.reload()]]);
     });
     this.input = new InputManager(this.pipeline.canvas);
-    if (isTouchDevice()) this.touch = new TouchControls(this.uiRoot, this.input);
+    if (isTouchDevice()) {
+      this.touch = new TouchControls(this.uiRoot, this.input);
+      this.uiRoot.classList.add('is-touch');
+    }
 
     await progress(0.04, 'Starting physics');
     this.physics = await PhysicsWorld.create();
@@ -448,6 +451,7 @@ export class Game {
     if (this.rifle.scoped !== on) this.rifle.setScoped(on);
     this.player.visual.root.visible = !on;
     this.ui.hud.setScoped(on);
+    this.touch?.setScoped(on);
   }
 
   private readonly eyeTmp = new THREE.Vector3();
@@ -478,6 +482,8 @@ export class Game {
     const wheel = input.consumeWheel();
     if (r.scoped && wheel !== 0) r.cycleZoom(wheel < 0 ? 1 : -1);
     if (r.scoped && input.wasPressed('zoom')) r.nextZoom();
+    if (r.scoped && input.wasPressed('zoomIn')) r.cycleZoom(1);
+    if (r.scoped && input.wasPressed('zoomOut')) r.cycleZoom(-1);
     if (input.wasPressed('reload')) r.reload();
     if (r.scoped && input.wasPressed('fire')) r.fire(this.rifleEye(), this.rifleSight());
   }

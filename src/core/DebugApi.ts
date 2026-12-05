@@ -191,6 +191,7 @@ export function installDebugApi(game: Game): void {
         game.rifle.setScoped(on);
         game.player.visual.root.visible = !on;
         game.ui.hud.setScoped(on);
+        game.touch?.setScoped(on);
       }
       if (zoom !== undefined) game.rifle.zoomIndex = zoom;
     },

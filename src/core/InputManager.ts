@@ -91,6 +91,11 @@ export class InputManager {
   }
 
   /** Inject a synthetic look delta (used by automated tests / debug API). */
+  /** Virtual wheel steps (touch pinch): negative zooms in, like scrolling up. */
+  injectWheel(steps: number): void {
+    if (this.enabled) this.wheel += steps;
+  }
+
   injectMouseDelta(dx: number, dy: number): void {
     this.mouseDX += dx;
     this.mouseDY += dy;

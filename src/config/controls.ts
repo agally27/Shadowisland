@@ -19,7 +19,10 @@ export type GameAction =
   | 'aim'
   | 'fire'
   | 'reload'
-  | 'zoom';
+  | 'zoom'
+  /** Step the scope magnification up / down (touch buttons, pinch). */
+  | 'zoomIn'
+  | 'zoomOut';
 
 export type InputBindings = Record<GameAction, readonly string[]>;
 
@@ -43,7 +46,9 @@ export const DEFAULT_BINDINGS: InputBindings = {
   aim: ['Mouse2', 'KeyQ', 'TouchAim'],
   fire: ['Mouse0', 'KeyF', 'TouchFire'],
   reload: ['KeyR', 'TouchReload'],
-  zoom: ['KeyZ', 'TouchZoom'],
+  zoom: ['KeyZ'],
+  zoomIn: ['TouchZoomIn'],
+  zoomOut: ['TouchZoomOut'],
 };
 
 /** Keys whose browser default action must be suppressed while playing. */
