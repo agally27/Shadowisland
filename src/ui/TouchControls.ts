@@ -124,6 +124,12 @@ export class TouchControls {
     this.root.classList.toggle('scoped', on);
     this.scopeButton.textContent = on ? 'Exit' : 'Scope';
     this.scopeButton.setAttribute('aria-label', on ? 'Exit' : 'Scope');
+    if (on && this.stickId !== null) {
+      // A thumb already on the stick when scoping in becomes a look drag.
+      this.stickBase.classList.add('hidden');
+      this.input.setAnalogMove(0, 0);
+      this.stickId = null;
+    }
     this.pinchId = null;
   }
 
@@ -145,6 +151,11 @@ export class TouchControls {
 
   private readonly onMoveDown = (e: PointerEvent): void => {
     e.preventDefault();
+    // Scoped, the operative can't walk: either thumb aims, so the left side looks too.
+    if (this.root.classList.contains('scoped')) {
+      this.onLookDown(e);
+      return;
+    }
     if (this.stickId !== null) return;
     this.stickId = e.pointerId;
     this.stickOrigin = { x: e.clientX, y: e.clientY };

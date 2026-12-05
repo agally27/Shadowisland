@@ -525,6 +525,17 @@ test.describe('touch devices', () => {
     await expect.poll(fov).toBeLessThan(widest);
     await pinch(75, 15);
     await expect.poll(fov).toBe(widest);
+    // Either thumb aims while scoped (the left side is the move stick otherwise).
+    for (const x0 of [520, 160]) {
+      const yaw0 = await page.evaluate(() => window.__shadowIsland!.camera().yaw);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: 170, id: 1 }] });
+      for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 - i * 12, y: 170, id: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await frames(page, 3);
+      const yaw1 = await page.evaluate(() => window.__shadowIsland!.camera().yaw);
+      expect(Math.abs(yaw1 - yaw0)).toBeGreaterThan(0.02);
+    }
+    expect(Math.hypot((await player(page)).x + 63, (await player(page)).z - 439)).toBeLessThan(2);
     await btn('Exit').tap();
     await expect.poll(() => page.evaluate(() => window.__shadowIsland!.rifle().scoped)).toBe(false);
     await expect(btn('Jump')).toBeVisible();

@@ -82,7 +82,7 @@ Open the URL and click **Begin Infiltration**. The mouse is captured (pointer lo
 **Phones and tablets.** Touch devices get on-screen controls automatically:
 - **Move:** drag anywhere on the left side; a stick appears under your thumb.
 - **Look:** drag on the right side.
-- **Buttons:** **Run** and **Crouch** are toggles; **Jump**, **Use** (interact) and **II** (pause) are taps. **Scope** and **Reload** drive the rifle. While scoped, **Zoom −** / **Zoom +** and **Fire** appear (Jump and Use hide), a two-finger pinch on the look side also zooms out / in, **Run** holds your breath, and **Exit** leaves the scope.
+- **Buttons:** **Run** and **Crouch** are toggles; **Jump**, **Use** (interact) and **II** (pause) are taps. **Scope** and **Reload** drive the rifle. While scoped, **Zoom −** / **Zoom +** and **Fire** appear (Jump and Use hide), a two-finger pinch on the look side also zooms out / in, a drag on either side of the screen aims, **Run** holds your breath, and **Exit** leaves the scope.
 
 Landscape works best. Phones and tablets default to **Low** quality, which has no shadow pass. Add `?touch=1` to the URL to force the touch controls on any device.
 
