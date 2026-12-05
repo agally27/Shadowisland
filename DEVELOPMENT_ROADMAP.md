@@ -100,6 +100,15 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - 🟡 No guards on the tower platforms yet (searchlights only); guards still steer without a navmesh
 - 🟡 Wall walkways, ladders and climbable sections are not built
 
+## Build 0.6.1: cinematic Arctic blizzard ✅ / 🟡
+- ✅ Wind with gusts (build-up, hold, fade, veer); gust-driven snow density and fog
+- ✅ Four snow layers including ground blowing snow; motion streaks; eddies in the lee of structures
+- ✅ Snow lit by searchlight beams (forward scatter) and lamps; beam snow texture, fog extinction and heavy-snow halo; searchlight pauses and varied sweeps
+- ✅ Lamp, lens and beacon halos; quality tiers for every new effect; automatic quality fallback
+- 🟡 Beams and lamp light are not occluded (a flake behind a wall can still be lit); no shadowed volumetrics
+- 🟡 Snow passes through roofs and walls (no per-flake collision); eddies are a fixed swirl field, not a fluid solve
+- 🟡 Window light spill is still emissive glass plus existing light pools, with no new spill
+
 ## Next: two-player capture the fortress
 The goal is a match where one player attacks (as in single player) and the other defends the fortress with its AI garrison.
 

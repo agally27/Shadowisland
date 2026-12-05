@@ -143,6 +143,14 @@ Changing any of these reshapes the world with no system changes. For example, mo
 
 **Day/night architecture:** the presets are the keyframes, so a continuous cycle only needs to interpolate preset values over a clock and call the same apply path (planned). Toggling artificial lights switches emissive windows and lamps, lamp light pools and searchlights.
 
+**Blizzard and weather (build 0.6.1).**
+- `WindSystem` (owned by `AtmosphereSystem`): prevailing wind (wandering direction, lulls) plus gust events with attack, hold and decay envelopes, using a seeded PRNG. `windNow` (with gusts) drives snow, mist, steam and beams. `windVector` (steady) drives rifle drift and the scope readout. The base fog density is scaled by gust strength each frame.
+- `Snowfall` layers: wind and fall displacement are integrated on the CPU into one offset uniform, so changing wind never makes flakes jump. Per-flake speed multipliers are multiples of 1/8, so the offset wraps at 8× the box without a seam. The vertex shader adds flutter, gust turbulence, up to 6 eddies (nearest `World.windObstacles`, centred downwind), screen-space motion streaks (point sprite stretched along projected velocity) and zoom-aware sizing. The ground layer (`ground: true`) follows terrain heights from a 24×24 float texture resampled around the camera.
+- `SnowLighting`: shared uniforms (up to 6 beams and 10 lamps) for every snow layer; per flake, lighting from beam cones (with a forward-scatter phase) and nearest lamps.
+- `Searchlight`: a sweep state machine (targets, eased speed, pauses, pitch shifts). Beam shaders share uniforms (fog, heaviness, snow drift) via `Searchlight.updateAtmosphere`, with value-noise snow texture and a wide halo cone when `quality.beamDetail` is on.
+- `LightGlows`: one instanced additive billboard per lamp bulb, red beacon (both collected by `World` before static batching) and searchlight lens. Halos spread with fog, lenses flare with view angle, beacons blink.
+- `Game.updateAutoQuality`: steps quality down one level after 5 s below 28 fps (setting `autoQuality`, off in test mode).
+
 ### Player (`src/player`, `src/characters`)
 
 - `PlayerController`: Rapier `KinematicCharacterController` on a capsule. It handles the slope climb and slide limits, auto-step (0.42 m), snap-to-ground, sliding along walls, a jump, and crouching that resizes the capsule and checks headroom before standing. Velocity into walls is cancelled so the player does not stick.
