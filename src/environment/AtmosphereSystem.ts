@@ -90,7 +90,7 @@ export class AtmosphereSystem {
     });
     // Near: soft, larger-looking flakes crossing right in front of the lens.
     const near = new Snowfall(Math.round(q.snowParticles * 0.5), {
-      box: new THREE.Vector3(22, 14, 22), size: 0.75, lighting, streaks, gustDensity: 0.7, windScale: 1.15,
+      box: new THREE.Vector3(22, 14, 22), size: 0.6, lighting, streaks, gustDensity: 0.7, windScale: 1.15,
     });
     const ground = new Snowfall(q.blowingSnowParticles, {
       box: new THREE.Vector3(56, 6, 56), size: 0.55, ground: true, lighting, streaks, gustDensity: 0.65, windScale: 1.6,

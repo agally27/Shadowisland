@@ -29,7 +29,7 @@ function beamMaterial(halo: boolean, detail: boolean): THREE.ShaderMaterial {
     defines: { ...(halo ? { HALO: 1 } : {}), ...(detail ? { DETAIL: 1 } : {}) },
     uniforms: {
       uColor: { value: new THREE.Color(0xfff1d6) },
-      uIntensity: { value: halo ? 0.16 : 0.55 },
+      uIntensity: { value: halo ? 0.18 : 0.75 },
       ...BEAM_UNIFORMS,
     },
     vertexShader: /* glsl */ `
@@ -89,7 +89,7 @@ function beamMaterial(halo: boolean, detail: boolean): THREE.ShaderMaterial {
         #endif
         // Atmospheric extinction between the beam and the viewer.
         float dist = distance(cameraPosition, vWorld);
-        a *= mix(1.0, exp(-uFogDensity * dist * 1.1), 0.85);
+        a *= mix(1.0, exp(-uFogDensity * dist * 0.7), 0.85);
         gl_FragColor = vec4(uColor * a, a);
       }
     `,

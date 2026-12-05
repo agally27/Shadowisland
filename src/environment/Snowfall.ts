@@ -200,8 +200,8 @@ export class Snowfall {
           float depth = max(-mv.z, 0.05);
           // Magnified views (scope) show flakes larger, but not by the full zoom.
           float zoom = projectionMatrix[1][1] / 1.73;
-          float size = (0.045 + aSeed.z * 0.05) * uSize * uBoost * uPixelRatio * 600.0 * pow(zoom, 0.55) / depth;
-          size = clamp(size, 1.0, 26.0 * uPixelRatio);
+          float size = (0.045 + aSeed.z * 0.05) * uSize * uBoost * uPixelRatio * 600.0 * pow(zoom, 0.3) / depth;
+          size = clamp(size, 1.0, 20.0 * uPixelRatio);
 
           float stretch = 1.0;
           vec2 dir = vec2(1.0, 0.0);
@@ -228,7 +228,7 @@ export class Snowfall {
             float edge = 1.0 - smoothstep(0.75, 1.0, max(rel.x, max(rel.y, rel.z)));
           #endif
           // Out-of-focus flakes right at the lens (worse when magnified) fade out.
-          float nearFade = 0.25 + clamp(zoom - 1.0, 0.0, 20.0) * 0.3;
+          float nearFade = 0.25 + clamp(zoom - 1.0, 0.0, 20.0) * 0.8;
           edge *= smoothstep(nearFade, nearFade * 2.5, depth);
           vAlpha = edge * step(fract(aSeed.w * 7.0), uIntensity) * (0.55 + aSeed.x * 0.45);
           vDepth = depth;

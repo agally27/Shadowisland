@@ -69,17 +69,20 @@ export class LightGlows {
           }
           if (aDir.w > 0.5) {
             float facing = max(dot(normalize(aDir.xyz), toCam / max(dist, 0.001)), 0.0);
-            bright *= 0.3 + 3.2 * pow(facing, 10.0);
+            bright *= 0.35 + 1.1 * pow(facing, 12.0);
           }
           // Fog spreads the halo and dims the core with distance.
-          float spread = 1.0 + uFogDensity * dist * 2.2;
+          float spread = 1.0 + min(1.0, uFogDensity * dist * 1.6);
           float trans = exp(-uFogDensity * dist * 1.1);
           float nearFade = smoothstep(1.5, 6.0, dist);
           vColor = aColor.rgb * bright * nearFade;
           vCore = trans;
           vUv = position.xy;
           vec4 mv = viewMatrix * vec4(centre, 1.0);
-          mv.xy += position.xy * aPos.w * spread * (aDir.w > 0.5 ? 0.6 + 0.8 * bright : 1.0);
+          // Keep halos a sensible size on screen even through the magnified scope.
+          float zoom = max(1.0, projectionMatrix[1][1] / 1.73);
+          float s = aPos.w * spread * (aDir.w > 0.5 ? 0.7 + 0.4 * min(bright, 1.0) : 1.0) / sqrt(zoom);
+          mv.xy += position.xy * s;
           gl_Position = projectionMatrix * mv;
         }
       `,
