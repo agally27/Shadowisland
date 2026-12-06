@@ -29,6 +29,8 @@ export class Player {
   running = false;
   /** Scoped in: the operative holds still (stance changes still allowed). */
   movementLocked = false;
+  /** First-person view: strafe, and keep the body turned with the view. */
+  firstPerson = false;
 
   constructor(
     physics: PhysicsWorld,
@@ -80,6 +82,7 @@ export class Player {
       run: this.running,
       crouch: input.isDown('crouch'),
       jump: !this.movementLocked && input.wasPressed('jump'),
+      faceYaw: this.firstPerson ? camera.yaw : undefined,
     });
     // The freezing sea is the island's boundary: refuse moves into deep water.
     if (this.isImpassable(this.position.x, this.position.z) && !this.isImpassable(prevX, prevZ)) {

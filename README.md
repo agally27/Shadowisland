@@ -1,7 +1,9 @@
 # Operation Shadow Island
 
-A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
+A first-person stealth shooter for desktop web browsers (a third-person view is one key away), set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
+> **First person (default).** The game now plays as a first-person shooter. You see from the operative's eyes, with head bob, a crouch, a landing dip and a gentle FOV kick when running. A procedural suppressed rifle is held in gloved hands. It lags behind your look, bobs with your stride, drops while you sprint, kicks on each shot, works its bolt and dips for a reload. **Left mouse fires from the hip** (a little spread); right mouse or Q still raises the scope for precise shots. Movement strafes, and the body turns with the view. **V** switches to the old over-the-shoulder camera; the choice is also under Settings → Controls → View.
+>
 > **Sound and music (after 0.6.1).** Everything is synthesised at runtime with Web Audio, with no audio files. A light suspense score (dark D-minor pads, sparse echoing bells, a heartbeat, a ticking clock, a low ostinato and toms) leans in as the alert phase, guard detection, the scope and the capture rise, then resolves when the fortress falls. A thin whine tracks how close a guard is to spotting you. Wind follows the real gusts (rumble, whoosh and a whistle in gusts). Generators hum and radios crackle positionally. New effects: snow-crunch footsteps, positional guard footsteps, scope and zoom clicks, breath hold, a valley echo on the shot, body falls, steel doors, papers, an objective chime and new alert stingers. Settings gain a **Music volume** slider.
 >
 > **Trees (after 0.6.1).** The spruce forest has been rebuilt: four variants (classic, full, narrow Arctic spire and wind-thinned) with a narrow, irregular silhouette and drooping branch sprays made of crossed cards, so trees have volume from every angle. Snow lies on top of the branches only, undersides stay dark, and the far version is a jagged layered spindle instead of stacked cones.
@@ -192,7 +194,7 @@ src/
   core/         Game (composition root), renderer, physics, input, events, settings, assets, perf, debug API
   world/        terrain (sampler, chunks, LOD streaming, collider), vegetation, structures/prefabs, ocean, zones
   environment/  sky dome, snowfall, fog, sun and moon lighting, time-of-day and weather application
-  player/       kinematic character controller, third-person camera, player composition
+  player/       kinematic character controller, first- and third-person cameras, weapon viewmodel, player composition
   characters/   procedural skinned soldier + animator interface
   ai/           guards, state machine, perception (vision/hearing), searchlights, cameras, alert system
   gameplay/     interaction, inventory, missions, checkpoints, doors, sector setup

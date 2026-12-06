@@ -551,3 +551,56 @@ test.describe('touch devices', () => {
     await expect(btn('Jump')).toBeVisible();
   });
 });
+
+test.describe('first person', () => {
+  test('first person is the default: eye-height camera, rifle in hand, V switches view', async ({ page }) => {
+    const errors = trackErrors(page);
+    await bootGame(page);
+    await startPlaying(page);
+    await teleport(page, VANTAGE.x, VANTAGE.z, VANTAGE.facing);
+    await frames(page, 4);
+    expect(await page.evaluate(() => window.__shadowIsland!.view())).toEqual({ mode: 'first', viewModel: true });
+    const p = await player(page);
+    const c = await page.evaluate(() => window.__shadowIsland!.camera());
+    expect(Math.hypot(c.x - p.x, c.z - p.z)).toBeLessThan(0.2);
+    expect(c.y - p.y).toBeGreaterThan(1.4);
+    expect(c.y - p.y).toBeLessThan(1.75);
+    // Strafing keeps the view: the body turns with the camera, not the movement.
+    await holdKey(page, 'KeyD', 20);
+    const after = await page.evaluate(() => window.__shadowIsland!.camera());
+    expect(after.yaw).toBeCloseTo(c.yaw, 3);
+    // Scoping hides the rifle model; unscoping brings it back.
+    await page.keyboard.press('KeyQ');
+    await frames(page, 3);
+    expect((await page.evaluate(() => window.__shadowIsland!.view())).viewModel).toBe(false);
+    await page.keyboard.press('KeyQ');
+    await frames(page, 3);
+    expect((await page.evaluate(() => window.__shadowIsland!.view())).viewModel).toBe(true);
+    // V: over-the-shoulder camera behind the operative.
+    await page.keyboard.press('KeyV');
+    await frames(page, 30);
+    expect(await page.evaluate(() => window.__shadowIsland!.view())).toEqual({ mode: 'third', viewModel: false });
+    const p2 = await player(page);
+    const c2 = await page.evaluate(() => window.__shadowIsland!.camera());
+    expect(Math.hypot(c2.x - p2.x, c2.z - p2.z)).toBeGreaterThan(1.5);
+    await page.keyboard.press('KeyV');
+    await frames(page, 3);
+    expect((await page.evaluate(() => window.__shadowIsland!.view())).mode).toBe('first');
+    expect(errors).toEqual([]);
+  });
+
+  test('hip fire works without the scope in first person', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    await teleport(page, VANTAGE.x, VANTAGE.z, VANTAGE.facing);
+    const before = await page.evaluate(() => window.__shadowIsland!.rifle());
+    await page.mouse.down({ button: 'left' });
+    await frames(page, 2);
+    await page.mouse.up({ button: 'left' });
+    await frames(page, 20);
+    const after = await page.evaluate(() => window.__shadowIsland!.rifle());
+    expect(after.scoped).toBe(false);
+    expect(after.ammo).toBe(before.ammo - 1);
+    expect(after.shots).toBe(before.shots + 1);
+  });
+});

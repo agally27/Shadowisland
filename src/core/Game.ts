@@ -17,6 +17,8 @@ import { AtmosphereSystem } from '../environment/AtmosphereSystem';
 import { createSoldier } from '../characters/ProceduralSoldier';
 import { Player } from '../player/Player';
 import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
+import { FirstPersonCamera } from '../player/FirstPersonCamera';
+import { WeaponViewModel } from '../player/WeaponViewModel';
 import { AISystem } from '../ai/AISystem';
 import type { VisionTarget } from '../ai/perception/Perception';
 import { DoorController } from '../gameplay/DoorController';
@@ -57,6 +59,8 @@ export interface GameOptions {
 }
 
 /** A target that can never be seen — used while no one is playing (menus). */
+/** Hip-fire spread (rad, full width). */
+const HIP_SPREAD = 0.012;
 const NO_TARGET: VisionTarget = {
   position: new THREE.Vector3(0, -10000, 0),
   crouched: true,
@@ -89,6 +93,10 @@ export class Game {
   atmosphere!: AtmosphereSystem;
   player!: Player;
   tpCamera!: ThirdPersonCamera;
+  readonly fpCamera = new FirstPersonCamera();
+  readonly viewModel = new WeaponViewModel();
+  /** First-person view (default) or the over-the-shoulder camera. */
+  firstPerson = true;
   ai!: AISystem;
   interactions!: InteractionSystem;
   inventory!: Inventory;
@@ -240,6 +248,9 @@ export class Game {
     };
     this.tpCamera = new ThirdPersonCamera(this.camera, this.physics, this.world.groundHeight);
     this.tpCamera.snapBehind(this.spawnFacing);
+    // The camera joins the scene so the weapon viewmodel parented to it renders.
+    this.scene.add(this.camera);
+    this.camera.add(this.viewModel.root);
 
     await progress(0.88, 'Garrison taking positions');
     this.ai = new AISystem(this.events, this.physics);
@@ -381,6 +392,9 @@ export class Game {
     this.tpCamera.baseFov = s.fov;
     this.tpCamera.sensitivity = s.mouseSensitivity;
     this.tpCamera.invertY = s.invertY;
+    this.firstPerson = s.cameraMode === 'first';
+    this.player.firstPerson = this.firstPerson;
+    this.player.visual.root.visible = !this.firstPerson && !this.rifle.scoped;
     this.audio.setVolume(s.masterVolume);
     this.audio.setMusicVolume(s.musicVolume);
     this.ui.perf.setVisible(s.showPerformance);
@@ -585,9 +599,30 @@ export class Game {
       this.rifle.setScoped(on);
       this.audio.scope(on);
     }
-    this.player.visual.root.visible = !on;
+    this.player.visual.root.visible = !on && !this.firstPerson;
     this.ui.hud.setScoped(on);
     this.touch?.setScoped(on);
+  }
+
+  private lookDx = 0;
+  private lookDy = 0;
+
+  /** First-person rifle: visible in first person when not scoped. */
+  private updateViewModel(dt: number, playing: boolean): void {
+    const vm = this.viewModel;
+    vm.root.visible = (playing || this.state === 'paused') && this.firstPerson && !this.rifle.scoped && !this.cameraOverride;
+    if (!playing || !vm.root.visible) return;
+    const r = this.rifle;
+    vm.update(dt, {
+      bobPhase: this.fpCamera.bobPhase,
+      bobAmount: this.fpCamera.bobAmount,
+      lookDx: this.lookDx,
+      lookDy: this.lookDy,
+      running: this.player.running && this.player.controller.actualSpeed > 3,
+      crouched: this.player.crouched,
+      cycling: r.cycle / RIFLE_CONFIG.cycleTime,
+      reloading: r.reloading > 0,
+    });
   }
 
   private readonly eyeTmp = new THREE.Vector3();
@@ -623,7 +658,18 @@ export class Game {
     if (r.scoped && input.wasPressed('zoomOut')) r.cycleZoom(-1);
     if (r.zoomIndex !== zoomBefore) this.audio.zoomClick();
     if (input.wasPressed('reload')) r.reload();
-    if (r.scoped && input.wasPressed('fire')) r.fire(this.rifleEye(), this.rifleSight());
+    if (input.wasPressed('fire')) {
+      if (r.scoped) {
+        if (r.fire(this.rifleEye(), this.rifleSight())) this.viewModel.fire();
+      } else if (this.firstPerson) {
+        // Hip fire: from the eye along the view, with a little spread.
+        const sight = this.rifleSight();
+        sight.x += (Math.random() - 0.5) * HIP_SPREAD;
+        sight.y += (Math.random() - 0.5) * HIP_SPREAD;
+        sight.z += (Math.random() - 0.5) * HIP_SPREAD;
+        if (r.fire(this.rifleEye(), sight.normalize())) this.viewModel.fire();
+      }
+    }
   }
 
   private applyScopeCamera(): void {
@@ -723,6 +769,7 @@ export class Game {
     if (this.state === 'playing') {
       if (input.wasPressed('toggleControls')) this.settings.update({ showControls: !this.ui.hud.guideVisible });
       if (input.wasPressed('toggleDebug')) this.ai.setDebug(!this.ai.debugEnabled);
+      if (input.wasPressed('toggleView')) this.settings.update({ cameraMode: this.firstPerson ? 'third' : 'first' });
       // Escape when not pointer-locked (lock loss already pauses).
       if (input.wasPressed('pause') && performance.now() - this.lastLockLoss > 300) this.pause();
     } else if (this.state === 'paused') {
@@ -760,6 +807,8 @@ export class Game {
 
     if (playing) {
       const { dx, dy } = this.input.consumeMouseDelta();
+      this.lookDx = dx;
+      this.lookDy = dy;
       // Scoped, the view turns in proportion to the magnified field.
       const k = this.rifle.scoped ? (this.rifle.fov / this.tpCamera.baseFov) * 1.2 : 1;
       this.tpCamera.applyMouse(dx * k, dy * k);
@@ -772,15 +821,25 @@ export class Game {
       this.interactions.update(this.player.position, this.tpCamera.forward(), this.input.wasPressed('interact'));
       this.mission.update(this.player.position, dt);
       this.sector.update(dt);
-      this.tpCamera.update(dt, {
-        position: this.player.position, crouched: this.player.crouched, running: this.player.running, facing: this.player.controller.facing,
-      });
+      if (this.firstPerson) {
+        const c = this.player.controller;
+        this.fpCamera.update(dt, this.camera, this.tpCamera.yaw, this.tpCamera.pitch, this.tpCamera.baseFov, {
+          position: this.player.position, crouched: this.player.crouched, running: this.player.running,
+          grounded: c.grounded, speed: c.actualSpeed, landedSpeed: c.landedSpeed,
+        });
+      } else {
+        this.tpCamera.update(dt, {
+          position: this.player.position, crouched: this.player.crouched, running: this.player.running, facing: this.player.controller.facing,
+        });
+      }
       if (this.rifle.scoped) this.applyScopeCamera();
       if (this.cameraOverride) {
         this.camera.position.copy(this.cameraOverride.position);
         this.camera.lookAt(this.cameraOverride.target);
       }
-    } else if (this.state === 'menu') {
+    }
+    this.updateViewModel(dt, playing);
+    if (this.state === 'menu') {
       this.ai.update(dt, NO_TARGET, () => 0);
       this.physics.step(dt);
       this.sector.update(dt);

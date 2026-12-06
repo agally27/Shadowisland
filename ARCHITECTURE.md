@@ -32,7 +32,7 @@ main.ts ── Game.init()
             │    ├─ Ocean (+ instanced sea ice)
             │    └─ ZoneManager → StructureZoneProviders → StructureBuilder → prefabs → StaticBatcher
             ├─ AtmosphereSystem (sky dome, fog, sun/moon, hemisphere, PMREM env, Snowfall)
-            ├─ Player (PlayerController [Rapier KCC] + skinned soldier + ThirdPersonCamera)
+            ├─ Player (PlayerController [Rapier KCC] + skinned soldier + FirstPersonCamera / ThirdPersonCamera + WeaponViewModel)
             ├─ AISystem (Guards [FSM + sensors + KCC], Searchlights, SecurityCameras, alert phase)
             ├─ Gameplay (InteractionSystem, Inventory, MissionSystem, CheckpointSystem, FortressSector)
             ├─ AudioManager (procedural Web Audio)
@@ -52,7 +52,7 @@ main.ts ── Game.init()
 5. `PhysicsWorld.step`, which commits the kinematic bodies and refreshes scene queries.
 5b. Rifle input (scope, zoom, reload, fire) and `SniperRifle.update`: breath, sway and cycle timers, and the flight of in-air rounds, ray-tested in 5 ms steps against `GROUPS.shotQuery` (static and guards).
 6. Interactions, mission checks, sector (doors and pickups).
-7. Third-person camera, with collision against the world, or the scope camera at the operative's eye along the swaying sight line.
+7. First-person camera (default) or third-person camera with collision against the world, or the scope camera at the operative's eye along the swaying sight line.
 8. World streaming (terrain LOD queue, vegetation cells, ocean, zone tracking).
 9. Atmosphere (sky, shadow frustum follow, snow).
 10. Audio, HUD, render, performance sample.
@@ -154,6 +154,8 @@ Changing any of these reshapes the world with no system changes. For example, mo
 ### Player (`src/player`, `src/characters`)
 
 - `PlayerController`: Rapier `KinematicCharacterController` on a capsule. It handles the slope climb and slide limits, auto-step (0.42 m), snap-to-ground, sliding along walls, a jump, and crouching that resizes the capsule and checks headroom before standing. Velocity into walls is cancelled so the player does not stick.
+- `FirstPersonCamera` (default view, setting `cameraMode`, key V): the camera sits at eye height (1.6 m standing, 1.12 m crouched, the same as the rifle's sight line, so scoping in does not jump). It shares yaw, pitch, sensitivity and invert-Y with the orbit camera, and adds a gait-synced head bob and roll, a landing dip, a crouch blend, vertical smoothing over steps and a running FOV kick. In first person the player body is hidden, movement strafes, and `MoveIntent.faceYaw` keeps the body facing the view (so AI and footprints stay consistent).
+- `WeaponViewModel`: a procedural suppressed bolt-action rifle in gloved hands, parented to the camera (the camera is added to the scene for this). It shows look lag, step bob, a sprint-lowered pose, shot kick with a brief muzzle flash, a bolt-cycle roll and a reload dip. It is hidden while scoped and in third person. Left mouse fires from the hip in first person (spread `HIP_SPREAD`, 0.012 rad); the scope still gives the precise, steadied shot.
 - `ThirdPersonCamera`: orbit camera with yaw and pitch, a shoulder offset, stance- and run-dependent distance and FOV, and two physics raycasts (pivot to shoulder, shoulder to camera). Pull-in is instant and ease-out is smooth, and the camera is clamped above terrain.
 - `Player`: composes the above with input, footstep timing per gait and surface, noise events, and landing noise.
 - `ProceduralSoldier` (**placeholder, build 0.3 quality**).

@@ -24,6 +24,7 @@ export class SettingsPanel {
     this.check(panel, 'Performance overlay', 'showPerformance');
 
     el('h3', '', 'Controls', panel);
+    this.select(panel, 'View (V)', 'cameraMode', [['first', 'First person'], ['third', 'Third person']]);
     this.range(panel, 'Mouse sensitivity', 'mouseSensitivity', 0.2, 3, 0.05);
     this.check(panel, 'Invert vertical look', 'invertY');
     this.check(panel, 'Show control guide', 'showControls');

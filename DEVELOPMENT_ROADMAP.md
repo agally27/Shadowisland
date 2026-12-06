@@ -22,6 +22,7 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 
 ### Phase 3: Player ✅ / 🟡
 - ✅ Rapier kinematic character: walk, run, crouch (with headroom check), jump, steps, slopes
+- ✅ First-person view by default: eye camera with head bob, crouch and landing dip, rifle viewmodel, hip fire; V toggles to third person
 - ✅ Third-person orbit camera with collision, shoulder offset, stance-dependent framing
 - ✅ Pointer lock, drag-look fallback, configurable sensitivity, invert Y and FOV
 - 🟡 Procedural skinned soldier with procedural animation (placeholder for an authored rig)

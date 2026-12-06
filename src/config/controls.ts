@@ -22,7 +22,9 @@ export type GameAction =
   | 'zoom'
   /** Step the scope magnification up / down (touch buttons, pinch). */
   | 'zoomIn'
-  | 'zoomOut';
+  | 'zoomOut'
+  /** Switch between first- and third-person view. */
+  | 'toggleView';
 
 export type InputBindings = Record<GameAction, readonly string[]>;
 
@@ -49,6 +51,7 @@ export const DEFAULT_BINDINGS: InputBindings = {
   zoom: ['KeyZ'],
   zoomIn: ['TouchZoomIn'],
   zoomOut: ['TouchZoomOut'],
+  toggleView: ['KeyV'],
 };
 
 /** Keys whose browser default action must be suppressed while playing. */
@@ -65,10 +68,11 @@ export const CONTROL_GUIDE: ReadonlyArray<{ keys: string; label: string }> = [
   { keys: 'Space', label: 'Jump' },
   { keys: 'E', label: 'Interact' },
   { keys: 'RMB / Q', label: 'Rifle scope' },
-  { keys: 'LMB / F', label: 'Fire (scoped)' },
+  { keys: 'LMB / F', label: 'Fire' },
   { keys: 'Wheel / Z', label: 'Scope zoom' },
   { keys: 'Shift (scoped)', label: 'Hold breath' },
   { keys: 'R', label: 'Reload' },
+  { keys: 'V', label: 'First / third person' },
   { keys: 'Esc', label: 'Pause' },
   { keys: 'H', label: 'Toggle this guide' },
   { keys: '` / F2', label: 'Performance overlay' },

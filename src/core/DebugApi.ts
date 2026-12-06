@@ -37,6 +37,8 @@ export interface ShadowIslandDebugApi {
   recordAudio(seconds: number): Promise<string>;
   /** Play a named sound effect (sound test); false if the name is unknown. */
   playSound(name: string): boolean;
+  /** Camera mode and whether the first-person rifle is drawn. */
+  view(): { mode: 'first' | 'third'; viewModel: boolean };
   audio(): { enabled: boolean; state: string; intensity: number; master: number; music: number; sfx: number; ambience: number };
   inventory(): string[];
   renderInfo(): { calls: number; triangles: number; fps: number; frameMs: number; simMs: number };
@@ -149,6 +151,7 @@ export function installDebugApi(game: Game): void {
     forceGust: (peak = 1) => game.atmosphere.wind.forceGust(peak),
     audio: () => game.audio.levels(),
     recordAudio: (seconds) => game.audio.record(seconds),
+    view: () => ({ mode: game.firstPerson ? 'first' : 'third', viewModel: game.viewModel.root.visible }),
     playSound: (name) => {
       const a = game.audio;
       const p = game.camera.position.clone().add(game.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));

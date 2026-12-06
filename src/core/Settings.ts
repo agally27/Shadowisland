@@ -18,7 +18,11 @@ export interface GameSettings {
   weather: WeatherId;
   /** Drop quality automatically when the frame rate stays low. */
   autoQuality: boolean;
+  /** First-person (default) or over-the-shoulder third-person view. */
+  cameraMode: CameraMode;
 }
+
+export type CameraMode = 'first' | 'third';
 
 const STORAGE_KEY = 'shadow-island.settings.v3';
 
@@ -34,6 +38,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   timeOfDay: 'dusk',
   weather: 'blizzard',
   autoQuality: true,
+  cameraMode: 'first',
 };
 
 function sanitize(raw: Partial<GameSettings>): GameSettings {
@@ -45,6 +50,7 @@ function sanitize(raw: Partial<GameSettings>): GameSettings {
   s.fov = Math.min(90, Math.max(45, Number(s.fov) || 62));
   s.masterVolume = Math.min(1, Math.max(0, Number(s.masterVolume)));
   if (Number.isNaN(s.masterVolume)) s.masterVolume = DEFAULT_SETTINGS.masterVolume;
+  if (s.cameraMode !== 'first' && s.cameraMode !== 'third') s.cameraMode = DEFAULT_SETTINGS.cameraMode;
   s.musicVolume = Math.min(1, Math.max(0, Number(s.musicVolume)));
   if (Number.isNaN(s.musicVolume)) s.musicVolume = DEFAULT_SETTINGS.musicVolume;
   return s;

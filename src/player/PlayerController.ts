@@ -10,6 +10,8 @@ export interface MoveIntent {
   run: boolean;
   crouch: boolean;
   jump: boolean;
+  /** First person: the body turns with the view instead of the movement. */
+  faceYaw?: number;
 }
 
 /**
@@ -130,7 +132,9 @@ export class PlayerController {
 
     // Face the movement direction.
     const before = this.facing;
-    if (targetSpeed > 0) {
+    if (intent.faceYaw !== undefined) {
+      this.facing = intent.faceYaw;
+    } else if (targetSpeed > 0) {
       const desired = Math.atan2(-intent.direction.x, -intent.direction.z);
       const damped = dampAngle(this.facing, desired, c.turnLambda, dt);
       const maxStep = c.maxTurnRate * dt;
