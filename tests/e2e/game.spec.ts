@@ -604,3 +604,11 @@ test.describe('first person', () => {
     expect(after.shots).toBe(before.shots + 1);
   });
 });
+
+test('Christmas lights are strung on the command post and HQ', async ({ page }) => {
+  const errors = trackErrors(page);
+  await bootGame(page);
+  expect(await page.evaluate(() => window.__shadowIsland!.festiveBulbs())).toBeGreaterThan(200);
+  expect(await page.evaluate(() => window.__shadowIsland!.sceneStats())).toBeTruthy();
+  expect(errors).toEqual([]);
+});

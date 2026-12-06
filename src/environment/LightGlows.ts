@@ -9,6 +9,8 @@ export interface GlowSource {
   blink?: number;
   /** For searchlights: the beam direction (flares when looked into). */
   direction?: THREE.Vector3;
+  /** Colour changes over time (re-uploaded every update). */
+  dynamicColor?: boolean;
 }
 
 /**
@@ -34,6 +36,7 @@ export class LightGlows {
     this.aColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
     this.aDir = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
     this.aPos.setUsage(THREE.DynamicDrawUsage);
+    this.aColor.setUsage(THREE.DynamicDrawUsage);
     this.aDir.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aPos', this.aPos);
     geo.setAttribute('aColor', this.aColor);
@@ -127,7 +130,15 @@ export class LightGlows {
     this.material.uniforms['uFogDensity']!.value = fogDensity;
     const pos = this.aPos.array as Float32Array;
     const dir = this.aDir.array as Float32Array;
+    const col = this.aColor.array as Float32Array;
+    let colors = false;
     this.sources.forEach((s, i) => {
+      if (s.dynamicColor) {
+        col[i * 4] = s.color.r;
+        col[i * 4 + 1] = s.color.g;
+        col[i * 4 + 2] = s.color.b;
+        colors = true;
+      }
       pos[i * 4] = s.position.x;
       pos[i * 4 + 1] = s.position.y;
       pos[i * 4 + 2] = s.position.z;
@@ -141,5 +152,6 @@ export class LightGlows {
     });
     this.aPos.needsUpdate = true;
     this.aDir.needsUpdate = true;
+    if (colors) this.aColor.needsUpdate = true;
   }
 }

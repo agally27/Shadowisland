@@ -19,6 +19,7 @@ import { Player } from '../player/Player';
 import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
 import { FirstPersonCamera } from '../player/FirstPersonCamera';
 import { WeaponViewModel } from '../player/WeaponViewModel';
+import { FESTIVE_BUILDINGS, FestiveLights } from '../environment/FestiveLights';
 import { AISystem } from '../ai/AISystem';
 import type { VisionTarget } from '../ai/perception/Perception';
 import { DoorController } from '../gameplay/DoorController';
@@ -95,6 +96,8 @@ export class Game {
   tpCamera!: ThirdPersonCamera;
   readonly fpCamera = new FirstPersonCamera();
   readonly viewModel = new WeaponViewModel();
+  /** Christmas lights on the command post and HQ. */
+  festive!: FestiveLights;
   /** First-person view (default) or the over-the-shoulder camera. */
   firstPerson = true;
   ai!: AISystem;
@@ -293,6 +296,12 @@ export class Game {
           : { position, radius: 8, color: new THREE.Color(1.0, 0.78, 0.5).multiplyScalar(1.1) });
       }
     }
+    this.festive = new FestiveLights(FESTIVE_BUILDINGS.flatMap((b) => {
+      const st = this.world.structures.get(b.id);
+      return st ? [{ root: st.root, runs: b.runs }] : [];
+    }));
+    this.scene.add(this.festive.group);
+    snowLamps.push(...this.festive.snowLamps);
     this.atmosphere.snowLighting.setSources(this.ai.searchlights, snowLamps);
     this.atmosphere.snowLighting.setBeamShape(BEAM_LENGTH, BEAM_HALF_ANGLE);
     this.atmosphere.setGround((x, z) => Math.max(this.world.sampler.heightAt(x, z), 0));
@@ -332,6 +341,7 @@ export class Game {
       if (e.kind === 'beacon') out.push({ position: e.position, color: red, size: 1.1, blink: (beacon++ * 0.37) % 1 });
       else out.push({ position: e.position, color: warm, size: THREE.MathUtils.clamp(0.7 + e.radius * 4, 0.8, 2.6) });
     }
+    out.push(...this.festive.glows);
     for (const light of this.ai.searchlights) {
       const glow: GlowSource = {
         position: new THREE.Vector3(), color: new THREE.Color(1.0, 0.95, 0.85).multiplyScalar(1.4), size: 1.8, direction: light.direction,
@@ -379,6 +389,7 @@ export class Game {
     this.materials.setArtificialLights(lightsOn);
     for (const sl of this.ai.searchlights) sl.setEnabled(lightsOn);
     this.glows.setLevel(lightsOn && quality.lightGlows ? 1 : 0);
+    this.festive.setLevel(lightsOn ? 1 : 0);
     this.sector.setIndustrialLightLevel(lightsOn ? this.atmosphere.timeOfDay.industrialLight : 0);
     this.sector.setTorches(lightsOn && this.atmosphere.timeOfDay.sunIntensity < 2.3);
     const t = this.atmosphere.timeOfDay;
@@ -787,6 +798,7 @@ export class Game {
     const heavy = (weather.snowIntensity - 0.4) / 1.9 + this.atmosphere.gust * 0.3;
     Searchlight.updateAtmosphere(this.time, this.atmosphere.fog.density, heavy, this.beamDrift);
     for (const { glow, light } of this.lensGlows) glow.position.copy(light.origin).addScaledVector(light.direction, 0.35);
+    this.festive.update(this.time);
     this.glows.update(this.time, this.atmosphere.fog.density);
   }
 
