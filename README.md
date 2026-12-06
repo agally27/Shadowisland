@@ -2,6 +2,8 @@
 
 A third-person stealth game for desktop web browsers, set on an isolated Arctic island that holds a fortified military installation. It is built with **Three.js**, **TypeScript**, **Rapier** physics and **Vite**.
 
+> **Sound and music (after 0.6.1).** Everything is synthesised at runtime with Web Audio, with no audio files. A light suspense score (dark D-minor pads, sparse echoing bells, a heartbeat, a ticking clock, a low ostinato and toms) leans in as the alert phase, guard detection, the scope and the capture rise, then resolves when the fortress falls. A thin whine tracks how close a guard is to spotting you. Wind follows the real gusts (rumble, whoosh and a whistle in gusts). Generators hum and radios crackle positionally. New effects: snow-crunch footsteps, positional guard footsteps, scope and zoom clicks, breath hold, a valley echo on the shot, body falls, steel doors, papers, an objective chime and new alert stingers. Settings gain a **Music volume** slider.
+>
 > **Trees (after 0.6.1).** The spruce forest has been rebuilt: four variants (classic, full, narrow Arctic spire and wind-thinned) with a narrow, irregular silhouette and drooping branch sprays made of crossed cards, so trees have volume from every angle. Snow lies on top of the branches only, undersides stay dark, and the far version is a jagged layered spindle instead of stacked cones.
 >
 > **Build 0.6.1 (cinematic Arctic blizzard).** Weather and lighting upgrade on top of the fortress map; gameplay is unchanged.
@@ -118,6 +120,7 @@ Useful for testing and support:
 | `weather` | `clear`, `snow`, `gale` (wind-driven snow, default), `blizzard` |
 | `perf` | `1` shows the performance overlay |
 | `test` | `1` is automation mode: no audio, no pause when pointer lock is lost |
+| `audio` | `1` keeps audio on in test mode (automated audio checks) |
 | `touch` | `1` forces the on-screen touch controls |
 
 Example: `http://localhost:5173/?quality=medium&time=night&perf=1`
@@ -195,7 +198,7 @@ src/
   gameplay/     interaction, inventory, missions, checkpoints, doors, sector setup
   ui/           HTML/CSS menus, HUD, settings, loading, diagnostics
   rendering/    procedural textures, material library, static batching, geometry helpers
-  audio/        procedural Web Audio (wind, footsteps, alert stingers)
+  audio/        procedural Web Audio: suspense score, wind and positional ambience, sound effects
 tests/e2e/      Playwright tests
 ```
 

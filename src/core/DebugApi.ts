@@ -32,6 +32,12 @@ export interface ShadowIslandDebugApi {
   trees(x: number, z: number, r: number): Array<[number, number, number]>;
   /** Start a wind gust now (peak 0..1). */
   forceGust(peak?: number): void;
+  /** Audio bus levels (RMS 0..1), context state and score intensity. */
+  /** Record the audio mix (base64 WebM; needs ?audio=1 in test mode). */
+  recordAudio(seconds: number): Promise<string>;
+  /** Play a named sound effect (sound test); false if the name is unknown. */
+  playSound(name: string): boolean;
+  audio(): { enabled: boolean; state: string; intensity: number; master: number; music: number; sfx: number; ambience: number };
   inventory(): string[];
   renderInfo(): { calls: number; triangles: number; fps: number; frameMs: number; simMs: number };
   structures(): string[];
@@ -141,6 +147,30 @@ export function installDebugApi(game: Game): void {
       .sort((a, b) => (a.x - x) ** 2 + (a.z - z) ** 2 - ((b.x - x) ** 2 + (b.z - z) ** 2))
       .map((p) => [p.x, p.y, p.z] as [number, number, number]),
     forceGust: (peak = 1) => game.atmosphere.wind.forceGust(peak),
+    audio: () => game.audio.levels(),
+    recordAudio: (seconds) => game.audio.record(seconds),
+    playSound: (name) => {
+      const a = game.audio;
+      const p = game.camera.position.clone().add(game.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));
+      const sounds: Record<string, () => void> = {
+        doorOpen: () => a.door(p, true),
+        doorClose: () => a.door(p, false),
+        pickup: () => a.pickup(),
+        shot: () => a.rifleShot(),
+        bodyFall: () => a.bodyFall(p, 0),
+        guardStep: () => a.guardStep(p, false),
+        footstep: () => a.footstep('snow', 1),
+        scope: () => a.scope(true),
+        zoom: () => a.zoomClick(),
+        breathIn: () => a.breath(true),
+        breathOut: () => a.breath(false, true),
+        chime: () => a.objectiveChime(),
+        alert: () => a.alertStinger('alert'),
+        caution: () => a.alertStinger('caution'),
+      };
+      sounds[name]?.();
+      return name in sounds;
+    },
     inventory: () => game.inventory.list().map((i) => i.id),
     renderInfo: () => ({
       calls: game.perf.latest.drawCalls,

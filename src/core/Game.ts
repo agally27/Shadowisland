@@ -19,6 +19,7 @@ import { Player } from '../player/Player';
 import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
 import { AISystem } from '../ai/AISystem';
 import type { VisionTarget } from '../ai/perception/Perception';
+import { DoorController } from '../gameplay/DoorController';
 import { InteractionSystem } from '../gameplay/InteractionSystem';
 import { Inventory } from '../gameplay/Inventory';
 import { MissionSystem } from '../gameplay/MissionSystem';
@@ -48,6 +49,8 @@ export interface GameOptions {
    * through the debug API's `step()` with a fixed delta (offline video capture).
    */
   capture?: boolean;
+  /** Keep audio on in test mode (automated audio checks). */
+  audio?: boolean;
   showPerf?: boolean;
   timeOfDay?: GameSettings['timeOfDay'];
   weather?: GameSettings['weather'];
@@ -130,7 +133,7 @@ export class Game {
     if (options.timeOfDay) overrides.timeOfDay = options.timeOfDay;
     if (options.weather) overrides.weather = options.weather;
     this.settings = new SettingsStore(overrides);
-    this.audio = new AudioManager(options.test);
+    this.audio = new AudioManager(options.test && !options.audio);
     this.scene.name = 'shadow-island';
   }
 
@@ -240,7 +243,19 @@ export class Game {
 
     await progress(0.88, 'Garrison taking positions');
     this.ai = new AISystem(this.events, this.physics);
-    this.ai.onGuardStep = (pos, facing, side) => this.footprints.stamp(pos.x, pos.y, pos.z, facing, side, this.time);
+    this.ai.onGuardStep = (pos, facing, side) => {
+      this.footprints.stamp(pos.x, pos.y, pos.z, facing, side, this.time);
+      this.audio.guardStep(pos, this.ai.phase === 'alert');
+    };
+    // Positional ambience: generators hum, radios crackle.
+    for (const st of this.world.structures.values()) {
+      const type = st.placement.type;
+      const kind = type === 'genset' || type === 'generator' ? 'generator' : type === 'commsMast' || st.id === 'command-post' ? 'radio' : null;
+      if (!kind) continue;
+      const p = st.root.getWorldPosition(new THREE.Vector3());
+      p.y += kind === 'radio' ? 2 : 1;
+      this.audio.addEmitter(kind, p);
+    }
     this.rifle = new SniperRifle(this.physics, this.events, () => this.ai.guards, this.audio, () => this.atmosphere.windVector);
     // Without pointer lock (tests, touch) mouse buttons still drive the rifle.
     if (this.options.test || this.touch) this.input.mouseButtonsUnlocked = true;
@@ -361,13 +376,13 @@ export class Game {
     this.steam?.setLight(new THREE.Color(t.hemiSky).lerp(new THREE.Color(0xffffff), 0.5).multiplyScalar(Math.min(1, 0.35 + t.sunIntensity * 0.3)));
     this.mist.configure(t.mist * (w.fogMultiplier > 2 ? 0.5 : 1), mistColor, this.atmosphere.fog.color, this.atmosphere.fog.density);
     this.world.vegetation.setWind(this.atmosphere.weather.windStrength);
-    this.audio.setWind(this.atmosphere.weather.windStrength);
     this.ai.visibilityFactor = this.atmosphere.visibilityFactor;
     this.ai.hearingFactor = 1 / (1 + this.atmosphere.weather.windStrength * 0.35);
     this.tpCamera.baseFov = s.fov;
     this.tpCamera.sensitivity = s.mouseSensitivity;
     this.tpCamera.invertY = s.invertY;
     this.audio.setVolume(s.masterVolume);
+    this.audio.setMusicVolume(s.musicVolume);
     this.ui.perf.setVisible(s.showPerformance);
     // The keyboard guide is meaningless on touch devices.
     this.ui.hud.setGuideVisible(s.showControls && !this.touch);
@@ -404,13 +419,64 @@ export class Game {
       if (phase !== this.lastPhase) this.audio.alertStinger(phase);
       this.lastPhase = phase;
     });
+    this.wireAudioEvents();
   }
+
+  private completedObjectives = 0;
+
+  /** Sound effects for gameplay events (no-ops while audio is locked or in tests). */
+  private wireAudioEvents(): void {
+    this.events.on('guard:killed', ({ id, distance }) => {
+      const g = this.ai.guards.find((x) => x.id === id);
+      if (g) this.audio.bodyFall(g.position, 0.35 + Math.min(0.5, distance / 900));
+    });
+    this.events.on('interaction:performed', ({ id }) => {
+      const item = this.interactions.get(id);
+      if (item instanceof DoorController) this.audio.door(item.position, item.isOpen);
+      else this.audio.pickup();
+    });
+    this.events.on('mission:objectives', ({ objectives }) => {
+      const done = objectives.filter((o) => o.state === 'complete').length;
+      if (done > this.completedObjectives && this.state === 'playing') this.audio.objectiveChime();
+      this.completedObjectives = done;
+    });
+    this.events.on('checkpoint:saved', ({ id }) => {
+      if (id !== 'insertion' && this.state === 'playing') this.audio.checkpoint();
+    });
+  }
+
+  private wasHoldingBreath = false;
+
+  /** Feed the audio: listener, wind, and how tense the moment is. */
+  private updateAudio(dt: number): void {
+    const cam = this.camera;
+    cam.getWorldDirection(this.audioForward);
+    this.audio.setListener(cam.position, this.audioForward);
+    this.audio.setWind(this.atmosphere.windNow.length(), this.atmosphere.gust);
+    let tension = 0.08;
+    let detection = 0;
+    if (this.state === 'playing' || this.state === 'paused') {
+      const base = { infiltration: 0.15, caution: 0.5, evasion: 0.6, alert: 1 }[this.ai.phase];
+      detection = this.ai.stealthStatus().detection;
+      tension = base + detection * 0.35 + (this.rifle.scoped ? 0.08 : 0);
+      if (this.mission.capturing) tension += 0.25 + 0.2 * this.mission.captureProgress;
+      const holding = this.rifle.holdingBreath;
+      if (holding !== this.wasHoldingBreath) this.audio.breath(holding, !holding && this.rifle.exhausted > 0);
+      this.wasHoldingBreath = holding;
+    }
+    this.audio.setTension(tension, detection);
+    this.audio.update(dt);
+  }
+
+  private readonly audioForward = new THREE.Vector3();
 
   private lastPhase = 'infiltration';
 
   // ------------------------------------------------------------- transitions
   private enterMenu(): void {
     this.setState('menu');
+    this.audio.setPaused(false);
+    this.audio.startScore();
     this.input.setEnabled(false);
     this.ui.hud.show(false);
     this.ui.pause.show(false);
@@ -435,6 +501,7 @@ export class Game {
     if (this.state !== 'playing') return;
     this.input.consumeWheel();
     this.setState('paused');
+    this.audio.setPaused(true);
     this.input.setEnabled(false);
     this.input.exitPointerLock();
     this.ui.pause.show(true);
@@ -447,6 +514,7 @@ export class Game {
     this.ui.settings.close();
     this.input.setEnabled(true);
     this.setState('playing');
+    this.audio.setPaused(false);
     if (!this.options.test && !this.touch) void this.input.requestPointerLock();
   }
 
@@ -477,6 +545,8 @@ export class Game {
     this.layBodies(cp.kills);
     this.rifle.restore(cp.ammo[0], cp.ammo[1]);
     this.setScoped(false);
+    this.audio.setPaused(false);
+    this.audio.startScore();
     this.ui.result.hide();
     this.ui.pause.show(false);
     this.ui.hud.show(true);
@@ -511,7 +581,10 @@ export class Game {
   }
 
   private setScoped(on: boolean): void {
-    if (this.rifle.scoped !== on) this.rifle.setScoped(on);
+    if (this.rifle.scoped !== on) {
+      this.rifle.setScoped(on);
+      this.audio.scope(on);
+    }
     this.player.visual.root.visible = !on;
     this.ui.hud.setScoped(on);
     this.touch?.setScoped(on);
@@ -542,11 +615,13 @@ export class Game {
       if (r.scoped) this.setScoped(false);
       else if (this.player.controller.grounded) this.setScoped(true);
     }
+    const zoomBefore = r.zoomIndex;
     const wheel = input.consumeWheel();
     if (r.scoped && wheel !== 0) r.cycleZoom(wheel < 0 ? 1 : -1);
     if (r.scoped && input.wasPressed('zoom')) r.nextZoom();
     if (r.scoped && input.wasPressed('zoomIn')) r.cycleZoom(1);
     if (r.scoped && input.wasPressed('zoomOut')) r.cycleZoom(-1);
+    if (r.zoomIndex !== zoomBefore) this.audio.zoomClick();
     if (input.wasPressed('reload')) r.reload();
     if (r.scoped && input.wasPressed('fire')) r.fire(this.rifleEye(), this.rifleSight());
   }
@@ -586,6 +661,7 @@ export class Game {
 
   private onCaptured(): void {
     if (this.state !== 'playing') return;
+    this.audio.captured();
     this.setScoped(false);
     this.setState('failed');
     this.input.setEnabled(false);
@@ -597,6 +673,7 @@ export class Game {
   }
 
   private onMissionComplete(): void {
+    this.audio.missionComplete();
     this.setState('complete');
     this.input.setEnabled(false);
     this.input.exitPointerLock();
@@ -719,7 +796,7 @@ export class Game {
       this.mist.update(dt, this.camera.position, this.atmosphere.windNow, this.atmosphere.gust);
       this.steam.update(this.time, this.atmosphere.windNow);
     }
-    this.audio.update(dt);
+    this.updateAudio(dt);
 
     if (playing) {
       const heading = THREE.MathUtils.radToDeg(-this.tpCamera.yaw);

@@ -169,8 +169,11 @@ The goal is a match where one player attacks (as in single player) and the other
 
 ## Audio
 
-- ⬜ Authored ambience beds, positional audio for guards, searchlight motors and generators.
-- ⬜ Dynamic music system reacting to the alert phase.
+- ✅ Procedural suspense score reacting to the alert phase, detection, scope and capture (`audio/SuspenseScore.ts`), with a music volume setting.
+- ✅ Gust-driven wind bed, positional generators, radio chatter and guard footsteps (`audio/Ambience.ts`).
+- ✅ Sound effects: snow crunch, scope and zoom, breath, shot echo, body fall, doors, papers, chime and stingers.
+- ⬜ Searchlight motor whine; interior and exterior acoustics (muffle wind indoors).
+- ⬜ Authored sound banks behind the same `AudioManager` methods, if wanted.
 
 ## Quality & tooling
 

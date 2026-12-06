@@ -30,6 +30,7 @@ export class SettingsPanel {
 
     el('h3', '', 'Audio', panel);
     this.range(panel, 'Master volume', 'masterVolume', 0, 1, 0.05);
+    this.range(panel, 'Music volume', 'musicVolume', 0, 1, 0.05);
 
     el('div', 'note', 'Time of day and weather are environment presets; a dynamic cycle is planned. Some quality changes (texture resolution) apply on reload.', panel);
     const actions = el('div', 'actions', undefined, panel);

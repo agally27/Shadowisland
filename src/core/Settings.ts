@@ -10,6 +10,8 @@ export interface GameSettings {
   invertY: boolean;
   fov: number;
   masterVolume: number;
+  /** Background score level (0..1), relative to the master volume. */
+  musicVolume: number;
   showPerformance: boolean;
   showControls: boolean;
   timeOfDay: TimeOfDayId;
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   invertY: false,
   fov: 62,
   masterVolume: 0.7,
+  musicVolume: 0.5,
   showPerformance: false,
   showControls: true,
   timeOfDay: 'dusk',
@@ -42,6 +45,8 @@ function sanitize(raw: Partial<GameSettings>): GameSettings {
   s.fov = Math.min(90, Math.max(45, Number(s.fov) || 62));
   s.masterVolume = Math.min(1, Math.max(0, Number(s.masterVolume)));
   if (Number.isNaN(s.masterVolume)) s.masterVolume = DEFAULT_SETTINGS.masterVolume;
+  s.musicVolume = Math.min(1, Math.max(0, Number(s.musicVolume)));
+  if (Number.isNaN(s.musicVolume)) s.musicVolume = DEFAULT_SETTINGS.musicVolume;
   return s;
 }
 

@@ -193,11 +193,17 @@ Changing any of these reshapes the world with no system changes. For example, mo
 
 ### UI (`src/ui`)
 
-Plain DOM and CSS, with no framework. It includes the loading screen with real progress, a main menu over the live 3D scene, pause (with objectives, inventory and controls), settings (quality, time of day, weather, FOV, sensitivity, invert Y, volume, overlays), and a HUD (objectives, compass, alert banner and timer, interaction prompt, stance, noise meter, zone title, boundary warning, toasts, control guide). There are also result screens (captured or sector cleared) and the performance overlay.
+Plain DOM and CSS, with no framework. It includes the loading screen with real progress, a main menu over the live 3D scene, pause (with objectives, inventory and controls), settings (quality, time of day, weather, FOV, sensitivity, invert Y, master and music volume, overlays), and a HUD (objectives, compass, alert banner and timer, interaction prompt, stance, noise meter, zone title, boundary warning, toasts, control guide). There are also result screens (captured or sector cleared) and the performance overlay.
 
 ### Audio (`src/audio`)
 
-Procedural Web Audio covers gusting brown-noise wind, surface-dependent footsteps and alert stingers. Audio starts on the first user gesture, as browsers require.
+Everything is synthesised with Web Audio; there are no audio files. Audio starts on the first user gesture, as browsers require, is suspended while the tab is hidden, and is disabled in test mode (`?audio=1` keeps it on for automated checks).
+
+- `AudioManager` is the facade the game calls. Routing: music, SFX and ambience buses feed the master, then a bus compressor, make-up gain and limiter. A shared convolution reverb (generated impulse) takes sends. Positional sounds use PannerNodes, and the listener follows the camera.
+- `SuspenseScore` is the procedural music. A 66 BPM D-minor progression (i – bVI – iv – Vsus4) is scheduled ahead on the audio clock. Its layers come in with intensity: pads and a sub drone, sparse delayed bells, a heartbeat, a ticking clock, a low ostinato, string-cluster swells and toms. Game sets intensity each frame from the alert phase, detection, the scope and the capture. The score smooths it (fast to rise, slow to settle). A detection whine follows the stealth meter. The score resolves to D major on mission complete and cuts out on capture.
+- `Ambience` is the wind bed (rumble, whoosh and gust whistle) driven by `WindSystem` speed and gust. It also holds the positional generators and radios (from `genset`, `generator`, `commsMast` and the command post).
+- `SoundKit` holds the shared synthesis blocks: noise buffers, the reverb impulse, bursts, tones, clicks and snow crunch.
+- Sound effects are triggered by game events: `guard:killed` (body fall), `interaction:performed` (door or pickup), `mission:objectives` (chime), `checkpoint:saved` and `alert:phase` (stingers). Direct calls cover the rifle, scope, zoom, breath, player steps and `AISystem.onGuardStep`.
 
 ## 5. Performance design
 
