@@ -72,7 +72,7 @@ function beamMaterial(halo: boolean, detail: boolean): THREE.ShaderMaterial {
       }
       void main() {
         // uv.y = 1 at the lamp, 0 at the far end: light thins out with distance.
-        float along = pow(vAlong, mix(1.3, 1.7, uHeavy));
+        float along = pow(clamp(vAlong, 0.0, 1.0), mix(1.3, 1.7, uHeavy));
         // Brightest where the view ray crosses the most lit air; softer edges in heavy snow.
         float rim = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), mix(1.1, 0.6, uHeavy));
         float a = along * rim * uIntensity;

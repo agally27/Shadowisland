@@ -47,6 +47,35 @@ const CinematicGradeShader = {
 };
 
 /**
+ * Guards the HDR frame before bloom / AO. On some GPUs an undefined shader
+ * operation yields NaN or infinity in a handful of pixels; bloom's blur then
+ * spreads them over the whole screen and the view goes blank. Zero any
+ * non-finite pixel and cap extreme values (also keeps half-float in range).
+ */
+const SanitizeShader = {
+  name: 'SanitizeShader',
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      // NaN fails every comparison, so test with comparisons rather than isnan
+      // (some drivers optimise isnan away).
+      bool bad = !(c.r >= 0.0 || c.r < 0.0) || !(c.g >= 0.0 || c.g < 0.0) || !(c.b >= 0.0 || c.b < 0.0)
+        || abs(c.r) > 1e4 || abs(c.g) > 1e4 || abs(c.b) > 1e4;
+      c.rgb = bad ? vec3(0.0) : clamp(c.rgb, 0.0, 512.0);
+      c.a = (c.a >= 0.0 || c.a < 0.0) ? c.a : 1.0;
+      gl_FragColor = c;
+    }
+  `,
+};
+
+/**
  * Owns the WebGL renderer, output configuration and the post-processing
  * chain. Quality changes rebuild the composer in place.
  *
@@ -150,6 +179,7 @@ export class RenderPipeline {
     });
     const composer = new EffectComposer(this.renderer, target);
     composer.addPass(new RenderPass(this.scene, this.camera));
+    composer.addPass(new ShaderPass(SanitizeShader));
     if (this.quality.ambientOcclusion) {
       const ao = new GTAOPass(this.scene, this.camera, size.x, size.y);
       ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1 });
@@ -175,6 +205,55 @@ export class RenderPipeline {
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+  }
+
+  /**
+   * Diagnostics: render the scene into a float target and scan for values
+   * that break post-processing (NaN, infinity, or beyond half-float range,
+   * which bloom smears across the whole screen). Objects whose name starts
+   * with one of `hide` are hidden for the probe (bisecting a culprit).
+   */
+  probeHdr(hide: readonly string[] = []): { nan: number; inf: number; huge: number; max: number; at: number[] | null } {
+    const w = 320;
+    const h = Math.max(1, Math.round((320 * this.height) / Math.max(1, this.width)));
+    const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType });
+    const hidden: THREE.Object3D[] = [];
+    if (hide.length) {
+      this.scene.traverse((o) => {
+        if (o.visible && hide.some((p) => o.name.startsWith(p))) hidden.push(o);
+      });
+      for (const o of hidden) o.visible = false;
+    }
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevTone = this.renderer.toneMapping;
+    this.renderer.setRenderTarget(rt);
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.render(this.scene, this.camera);
+    const buf = new Float32Array(w * h * 4);
+    this.renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.toneMapping = prevTone;
+    for (const o of hidden) o.visible = true;
+    rt.dispose();
+    let nan = 0;
+    let inf = 0;
+    let huge = 0;
+    let max = 0;
+    let at: number[] | null = null;
+    for (let i = 0; i < w * h; i++) {
+      for (let c = 0; c < 3; c++) {
+        const v = buf[i * 4 + c]!;
+        if (Number.isNaN(v)) nan++;
+        else if (!Number.isFinite(v)) inf++;
+        else {
+          if (Math.abs(v) > 60000) huge++;
+          if (Math.abs(v) > max) max = Math.abs(v);
+          continue;
+        }
+        at ??= [i % w, h - 1 - Math.floor(i / w)];
+      }
+    }
+    return { nan, inf, huge, max, at };
   }
 
   /** Compile all scene shaders up-front to avoid hitches on first view. */

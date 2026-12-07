@@ -612,3 +612,29 @@ test('Christmas lights are strung on the command post and HQ', async ({ page }) 
   expect(await page.evaluate(() => window.__shadowIsland!.sceneStats())).toBeTruthy();
   expect(errors).toEqual([]);
 });
+
+test('a NaN pixel does not blank the screen (bloom input is sanitised)', async ({ page }) => {
+  await bootGame(page, 'quality=high&test=1');
+  await startPlaying(page);
+  await teleport(page, -8, 20, 75);
+  await page.evaluate(() => window.__shadowIsland!.injectNaN(true));
+  await frames(page, 4);
+  const shot = (await page.screenshot({ type: 'png' })).toString('base64');
+  // Average brightness of the frame, decoded in the page.
+  const mean = await page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = 160;
+    c.height = 90;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0, 160, 90);
+    const d = g.getImageData(0, 0, 160, 90).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i]! + d[i + 1]! + d[i + 2]!;
+    return sum / (d.length / 4) / 3;
+  }, shot);
+  expect(mean).toBeGreaterThan(60);
+  await page.evaluate(() => window.__shadowIsland!.injectNaN(false));
+});

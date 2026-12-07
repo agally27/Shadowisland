@@ -89,7 +89,7 @@ export function createTerrainMaterial(textures: TextureSet): THREE.MeshStandardM
           float t1 = vRoad.y > 4.0 ? 1.3 : 0.95;
           float t2 = vRoad.y > 4.0 ? 3.15 : 99.0;
           float breakup = 0.55 + 0.45 * tNoise(vTerrainPos.xz * 0.9);
-          trackMask = (smoothstep(0.34, 0.1, abs(d - t1)) + smoothstep(0.34, 0.1, abs(d - t2))) * breakup;
+          trackMask = ((1.0 - smoothstep(0.1, 0.34, abs(d - t1))) + (1.0 - smoothstep(0.1, 0.34, abs(d - t2)))) * breakup;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.76, 0.84), clamp(trackMask, 0.0, 1.0) * 0.75);
           float berm = smoothstep(vRoad.y, vRoad.y + 0.6, d) * (1.0 - smoothstep(vRoad.y + 1.8, vRoad.y + 3.0, d));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), berm * 0.55);

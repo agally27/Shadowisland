@@ -40,6 +40,10 @@ export interface ShadowIslandDebugApi {
   /** Camera mode and whether the first-person rifle is drawn. */
   /** Number of Christmas-light bulbs. */
   festiveBulbs(): number;
+  /** Put a small NaN-emitting quad in front of the camera (post-processing robustness test). */
+  injectNaN(on: boolean): void;
+  /** Scan the HDR frame for NaN / infinity / half-float overflow (see RenderPipeline.probeHdr). */
+  probeHdr(hide?: string[]): { nan: number; inf: number; huge: number; max: number; at: number[] | null };
   view(): { mode: 'first' | 'third'; viewModel: boolean };
   audio(): { enabled: boolean; state: string; intensity: number; master: number; music: number; sfx: number; ambience: number };
   inventory(): string[];
@@ -154,6 +158,22 @@ export function installDebugApi(game: Game): void {
     audio: () => game.audio.levels(),
     recordAudio: (seconds) => game.audio.record(seconds),
     festiveBulbs: () => game.festive.count,
+    injectNaN: (on) => {
+      const old = game.camera.getObjectByName('debug-nan');
+      if (old) game.camera.remove(old);
+      if (!on) return;
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uZero: { value: 0 } },
+        vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uZero; void main() { float n = uZero / uZero; gl_FragColor = vec4(n, sqrt(-1.0 - uZero), n, 1.0); }',
+      });
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.02), mat);
+      quad.name = 'debug-nan';
+      quad.position.set(0.05, 0.03, -1);
+      quad.frustumCulled = false;
+      game.camera.add(quad);
+    },
+    probeHdr: (hide) => game.pipeline.probeHdr(hide),
     view: () => ({ mode: game.firstPerson ? 'first' : 'third', viewModel: game.viewModel.root.visible }),
     playSound: (name) => {
       const a = game.audio;

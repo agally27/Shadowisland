@@ -64,11 +64,11 @@ export class SkyDome {
           vec3 d = normalize(vDir);
           float h = d.y;
           vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.65, h), 0.7));
-          col = mix(col, uGround, smoothstep(0.0, -0.12, h));
+          col = mix(col, uGround, 1.0 - smoothstep(-0.12, 0.0, h));
           float sun = max(dot(d, normalize(uSunDir)), 0.0);
           col += uSunGlow * (pow(sun, 6.0) * 0.35 + pow(sun, 64.0) * 0.6 * uSunDisc) * smoothstep(-0.1, 0.05, h);
           // Thin high cloud banding near the horizon.
-          col *= 1.0 - 0.06 * sin(h * 60.0 + d.x * 4.0) * smoothstep(0.35, 0.05, h) * smoothstep(-0.02, 0.05, h);
+          col *= 1.0 - 0.06 * sin(h * 60.0 + d.x * 4.0) * (1.0 - smoothstep(0.05, 0.35, h)) * smoothstep(-0.02, 0.05, h);
           // Stratus / cumulus deck projected onto a high cloud plane.
           if (h > 0.0) {
             vec2 cuv = d.xz / (h + 0.12) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);

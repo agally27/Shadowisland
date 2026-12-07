@@ -274,7 +274,7 @@ export class Snowfall {
           float across = dot(c, vec2(-vStreakDir.y, vStreakDir.x));
           float r = length(vec2(along, across * vStretch));
           // Streaks spread the same light over a longer smear.
-          float a = smoothstep(0.5, 0.1, r) * vAlpha / sqrt(vStretch);
+          float a = (1.0 - smoothstep(0.1, 0.5, r)) * vAlpha / sqrt(max(vStretch, 1.0));
           if (a < 0.01) discard;
           float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth * 40.0);
           a *= 1.0 - fog * 0.7;

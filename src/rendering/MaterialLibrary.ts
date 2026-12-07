@@ -148,7 +148,7 @@ export class MaterialLibrary {
           varying vec3 vV;
           void main() {
             float rim = pow(abs(dot(normalize(vN), normalize(vV))), 1.2);
-            float a = pow(vAlong, 1.8) * rim * uIntensity;
+            float a = pow(clamp(vAlong, 0.0, 1.0), 1.8) * rim * uIntensity;
             gl_FragColor = vec4(uColor * a, a);
           }
         `,
