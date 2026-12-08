@@ -75,12 +75,53 @@ class IntelPickup implements Interactable {
 }
 
 /**
+ * The breaker board beside the fortress generator. Throwing the breakers
+ * kills base power: searchlights, floodlights and lamps go dark (torches keep
+ * burning). One-shot; restored from checkpoints via `setCut`.
+ */
+export class BreakerBoard implements Interactable {
+  static readonly ID = 'sabotage:genset';
+  readonly id = BreakerBoard.ID;
+  readonly position: THREE.Vector3;
+  /** Where an operative stands to reach the breakers. */
+  readonly stand: THREE.Vector3;
+  enabled = true;
+  range = 2.2;
+  onCut: ((live: boolean) => void) | null = null;
+
+  constructor(anchor: THREE.Object3D, stand: THREE.Object3D) {
+    this.position = anchor.getWorldPosition(new THREE.Vector3());
+    this.stand = stand.getWorldPosition(new THREE.Vector3());
+  }
+
+  get cut(): boolean {
+    return !this.enabled;
+  }
+
+  prompt(): string {
+    return 'Sabotage generator';
+  }
+
+  interact(): void {
+    this.enabled = false;
+    this.onCut?.(true);
+  }
+
+  setCut(cut: boolean): void {
+    if (cut === !this.enabled) return;
+    this.enabled = !cut;
+    this.onCut?.(false);
+  }
+}
+
+/**
  * Instantiates the dynamic gameplay content of the fortress from
  * config: guards, searchlights, cameras, doors and the mission pickup.
  */
 export class FortressSector {
   readonly doors: DoorController[] = [];
   intel: IntelPickup | null = null;
+  breaker: BreakerBoard | null = null;
   /** Real spotlights on floodlight masts / light towers (count set by quality). */
   readonly industrialLights: THREE.SpotLight[] = [];
   /** Rifle-mounted torch beams on guards (visible after dark). */
@@ -168,6 +209,13 @@ export class FortressSector {
       scene.add(this.intel.mesh);
       deps.interactions.register(this.intel);
     }
+    const genset = world.structures.get('genset');
+    const breakerAnchor = genset?.anchors['breaker'];
+    const standAnchor = genset?.anchors['breakerStand'];
+    if (breakerAnchor && standAnchor) {
+      this.breaker = new BreakerBoard(breakerAnchor, standAnchor);
+      deps.interactions.register(this.breaker);
+    }
     const lightAnchor = office?.anchors['interiorLight'];
     if (lightAnchor && quality.dynamicSpotLights) {
       const light = new THREE.PointLight(0xffd8a8, 6, 14, 2);
@@ -187,11 +235,15 @@ export class FortressSector {
 
   /** Ids of consumed one-shot interactables (for checkpoints). */
   consumed(): string[] {
-    return this.intel && !this.intel.enabled ? [this.intel.id] : [];
+    const out: string[] = [];
+    if (this.intel && !this.intel.enabled) out.push(this.intel.id);
+    if (this.breaker?.cut) out.push(this.breaker.id);
+    return out;
   }
 
   restore(consumed: readonly string[]): void {
     this.intel?.setTaken(consumed.includes('intel:garrison-orders'));
+    this.breaker?.setCut(consumed.includes(BreakerBoard.ID));
     for (const d of this.doors) d.setOpen(false);
   }
 

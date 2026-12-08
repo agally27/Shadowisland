@@ -125,13 +125,27 @@ export const ISLAND_CONFIG: IslandConfig = {
   // The vantage crown: a rock top on the ridge, ~18 m above the mesa.
   crowns: [{ x: -170, z: 6, radius: 9, height: 50, blend: 22 }],
   beaches: [],
-  forestDensity: 0.4,
+  forestDensity: 0.75,
   forests: [
     // Spruce on the ridge's back slopes and down into the valley.
-    { x: -200, z: -30, radius: 75, density: 4.5 },
-    { x: -190, z: 70, radius: 60, density: 3.5 },
-    { x: -125, z: 120, radius: 55, density: 2.6 },
-    { x: -120, z: -95, radius: 40, density: 2.2 },
+    { x: -200, z: -30, radius: 80, density: 5 },
+    { x: -190, z: 70, radius: 70, density: 4.5 },
+    { x: -125, z: 120, radius: 65, density: 4 },
+    { x: -120, z: -95, radius: 45, density: 3.5 },
+    // The forest approach: timber along both flanks of the valley floor, so an
+    // operative can work from the ridge to the escarpment under the canopy
+    // (the sight-line clearings and the west ramp stay open).
+    { x: -128, z: -50, radius: 34, density: 4 },
+    { x: -126, z: 58, radius: 38, density: 4 },
+    { x: -105, z: -78, radius: 26, density: 3 },
+    { x: -104, z: 92, radius: 30, density: 3.5 },
+    // Lowland woods south of the mesa and down to the south shore.
+    { x: -40, z: 150, radius: 60, density: 4 },
+    { x: 50, z: 140, radius: 55, density: 3.5 },
+    { x: -175, z: 150, radius: 50, density: 3.5 },
+    // Thin timber on the east and north-west shore flats.
+    { x: 125, z: 60, radius: 35, density: 2.5 },
+    { x: -70, z: -112, radius: 28, density: 2.5 },
   ],
   gullies: [
     // West ramp: a cut up the escarpment from the valley to the postern strip.

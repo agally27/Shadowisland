@@ -158,6 +158,24 @@ export class AudioManager {
     else this.ambience.addRadio(p);
   }
 
+  /** Base power on/off: generators run or spin down. */
+  setGenerators(on: boolean, instant = false): void {
+    this.ambience?.setGenerators(on, instant);
+  }
+
+  /** Breakers thrown: a heavy clunk, an electrical crack and a dying relay buzz. */
+  powerDown(p: Vec3Like): void {
+    if (!this.kit || !this.sfxBus) return;
+    const k = this.kit;
+    const node = spatialNode(k.ctx, this.sfxBus, p, 4, 1.2);
+    const t = this.now;
+    click(k, node, t, 140, 0.5, 0.06);
+    tone(k, node, t, { freq: 70, type: 'sine', peak: 0.6, decay: 0.35, endFreq: 40 });
+    burst(k, node, t + 0.03, { freq: 3800, q: 1.2, type: 'highpass', peak: 0.35, decay: 0.18, noise: 'white' });
+    burst(k, node, t + 0.12, { freq: 5200, q: 2, peak: 0.12, decay: 0.08, noise: 'white' });
+    tone(k, node, t + 0.05, { freq: 100, type: 'square', peak: 0.08, decay: 1.4, endFreq: 55 });
+  }
+
   /** Wind speed (m/s) and gust envelope (0..1) from the WindSystem. */
   setWind(speed: number, gust: number): void {
     this.ambience?.setWind(speed, gust);

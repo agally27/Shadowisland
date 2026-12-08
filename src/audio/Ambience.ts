@@ -49,6 +49,8 @@ export class Ambience {
   private readonly whistleGain: GainNode;
   private readonly whistleFilter: BiquadFilterNode;
   private readonly radios: Radio[] = [];
+  /** Generator voices: master gain and oscillators (for the spin-down). */
+  private readonly generators: Array<{ gain: GainNode; oscs: Array<{ o: OscillatorNode; f: number }> }> = [];
   private time = 0;
   private speed = 0;
   private gust = 0;
@@ -112,9 +114,13 @@ export class Ambience {
     lp.frequency.value = 260;
     const g = ctx.createGain();
     g.gain.value = 0.12;
-    lp.connect(g).connect(panner);
+    const master = ctx.createGain();
+    lp.connect(g).connect(master).connect(panner);
+    const gen = { gain: master, oscs: [] as Array<{ o: OscillatorNode; f: number }> };
+    this.generators.push(gen);
     for (const [f, type, level] of [[49, 'sawtooth', 0.5], [98.5, 'square', 0.18], [24.5, 'sine', 0.6]] as const) {
       const o = ctx.createOscillator();
+      gen.oscs.push({ o, f });
       o.type = type;
       o.frequency.value = f;
       const og = ctx.createGain();
@@ -137,8 +143,27 @@ export class Ambience {
     hf.frequency.value = 900;
     const hg = ctx.createGain();
     hg.gain.value = 0.05;
-    hiss.connect(hf).connect(hg).connect(panner);
+    hiss.connect(hf).connect(hg).connect(master);
     hiss.start(0, Math.random() * 2);
+  }
+
+  /**
+   * Run or stop the generators. Stopping spins them down (pitch sags, then the
+   * hum dies over a few seconds); `instant` skips the ramp (checkpoint restore).
+   */
+  setGenerators(on: boolean, instant = false): void {
+    const t = this.k.ctx.currentTime;
+    const span = instant ? 0.05 : 3.2;
+    for (const g of this.generators) {
+      g.gain.gain.cancelScheduledValues(t);
+      g.gain.gain.setValueAtTime(g.gain.gain.value, t);
+      g.gain.gain.linearRampToValueAtTime(on ? 1 : 0, t + span);
+      for (const { o, f } of g.oscs) {
+        o.frequency.cancelScheduledValues(t);
+        o.frequency.setValueAtTime(o.frequency.value, t);
+        o.frequency.exponentialRampToValueAtTime(on ? f : f * 0.28, t + span);
+      }
+    }
   }
 
   /** A radio that transmits short garbled messages now and then. */

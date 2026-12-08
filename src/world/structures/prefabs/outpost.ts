@@ -258,6 +258,9 @@ export const buildGenset: PrefabBuilder = (ctx) => {
   k.box(0.9, 1.6, 0.4, L / 2 - 0.4, 0, W / 2 + 4.1, m.get('metalPainted'), { collide: true });
   k.mesh(new THREE.SphereGeometry(0.06, 6, 4), m.get('redBeacon'), L / 2 - 0.4, 1.4, W / 2 + 4.32, { cast: false });
   k.box(1.2, 0.4, 0.03, 0, 2.05, W / 2 + 0.05, m.get('signYellow'), { cast: false });
+  // The board's breakers (sabotage point) and where to stand to reach them.
+  k.anchor('breaker', L / 2 - 0.4, 1.1, W / 2 + 4.4);
+  k.anchor('breakerStand', L / 2 - 0.4, 0.2, W / 2 + 5.4);
   return k.result();
 };
 

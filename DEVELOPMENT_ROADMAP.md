@@ -110,6 +110,12 @@ Status key: ✅ implemented in v0.1 · 🟡 placeholder or partial · ⬜ planne
 - 🟡 Snow passes through roofs and walls (no per-flake collision); eddies are a fixed swirl field, not a fluid solve
 - 🟡 Window light spill is still emissive glass plus existing light pools, with no new spill
 
+## Deep woods and blackout ✅ / 🟡
+- ✅ Far more spruce: tighter dense stands, valley-flank woods as a covered approach, lowland woods south of the mesa; sight-line clearings kept
+- ✅ Sabotage objective: breaker board on the generator cuts all electric light (searchlights, floods, lamps, windows, Christmas lights), generators spin down, the noise draws guards; saved in checkpoints
+- 🟡 Guards do not yet react to the blackout itself (no torches drawn, no repair party); only the noise draws them
+- 🟡 Tree count roughly doubles the triangle load on Medium; tree impostors for far LOD would win it back
+
 ## Next: two-player capture the fortress
 The goal is a match where one player attacks (as in single player) and the other defends the fortress with its AI garrison.
 

@@ -22,7 +22,8 @@ export interface Interactable {
 export class InteractionSystem {
   private readonly items = new Map<string, Interactable>();
   private focused: Interactable | null = null;
-  private lastPrompt: string | null = null;
+  /** Last prompt published; `undefined` forces the next frame to publish. */
+  private lastPrompt: string | null | undefined = undefined;
   private readonly tmp = new THREE.Vector3();
 
   constructor(private readonly events: EventBus<GameEvents>) {}
@@ -67,7 +68,7 @@ export class InteractionSystem {
     if (best && interactPressed) {
       best.interact();
       this.events.emit('interaction:performed', { id: best.id });
-      this.lastPrompt = null; // force prompt refresh (e.g. Open → Close)
+      this.lastPrompt = undefined; // force prompt refresh (Open → Close, or gone for one-shot items)
     }
   }
 }

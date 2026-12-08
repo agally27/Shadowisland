@@ -38,6 +38,12 @@ export interface ShadowIslandDebugApi {
   /** Play a named sound effect (sound test); false if the name is unknown. */
   playSound(name: string): boolean;
   /** Camera mode and whether the first-person rifle is drawn. */
+  /** Reload the latest checkpoint (as the result screen's button does). */
+  restartCheckpoint(): void;
+  /** Quit to the main menu (as the pause menu's button does). */
+  quitToMenu(): void;
+  /** Base power: cut or not, searchlights running, and where to stand at the breaker board. */
+  power(): { cut: boolean; searchlightsOn: number; festive: number; breakerStand: number[] | null };
   /** Number of Christmas-light bulbs. */
   festiveBulbs(): number;
   /** Put a small NaN-emitting quad in front of the camera (post-processing robustness test). */
@@ -175,10 +181,22 @@ export function installDebugApi(game: Game): void {
     },
     probeHdr: (hide) => game.pipeline.probeHdr(hide),
     view: () => ({ mode: game.firstPerson ? 'first' : 'third', viewModel: game.viewModel.root.visible }),
+    restartCheckpoint: () => game.restartFromCheckpoint(),
+    quitToMenu: () => game.quitToMenu(),
+    power: () => {
+      const b = game.sector.breaker;
+      return {
+        cut: game.powerCut,
+        searchlightsOn: game.ai.searchlights.filter((s) => s.isEnabled).length,
+        festive: game.festive.lightLevel,
+        breakerStand: b ? [b.stand.x, b.stand.y, b.stand.z] : null,
+      };
+    },
     playSound: (name) => {
       const a = game.audio;
       const p = game.camera.position.clone().add(game.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));
       const sounds: Record<string, () => void> = {
+        powerDown: () => a.powerDown(p),
         doorOpen: () => a.door(p, true),
         doorClose: () => a.door(p, false),
         pickup: () => a.pickup(),

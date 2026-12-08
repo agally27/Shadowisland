@@ -165,6 +165,25 @@ test.describe('player', () => {
     expect(p.ground).toBeGreaterThan(46); // the mesa is at 32 m, the wall tops at ~36 m
   });
 
+  test('dense woods flank the valley approach but leave the sight lines open', async ({ page }) => {
+    await bootGame(page);
+    await startPlaying(page);
+    const counts = await page.evaluate(() => {
+      const a = window.__shadowIsland!;
+      return {
+        north: a.trees(-128, -50, 25).length,
+        south: a.trees(-126, 58, 25).length,
+        sightline: a.trees(-132, 2, 14).length,
+        westRamp: a.trees(-110, -14, 6).length,
+      };
+    });
+    // Dense stands (slopes and clearings thin them): dozens of trunks in a 25 m circle.
+    expect(counts.north).toBeGreaterThan(25);
+    expect(counts.south).toBeGreaterThan(25);
+    expect(counts.sightline).toBe(0);
+    expect(counts.westRamp).toBe(0);
+  });
+
   test('the freezing sea blocks the player at the coast', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
@@ -242,13 +261,45 @@ test.describe('game flow & UI', () => {
     await expect(page.getByTestId('hud')).toBeVisible();
   });
 
-  test('get inside, open the command post, take the orders and hold the room', async ({ page }) => {
+  test('get inside, cut the power, open the command post, take the orders and hold the room', async ({ page }) => {
     await bootGame(page);
     await startPlaying(page);
+    await page.evaluate(() => window.__shadowIsland!.settings({ timeOfDay: 'night' }));
+    await frames(page, 2);
     // The sniping objective is covered by the rifle tests: start at "get inside".
     await page.evaluate(() => window.__shadowIsland!.setObjective(1));
     await teleport(page, 0, 10, 0);
     await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(2);
+
+    // Sabotage: the breaker board beside the generator blacks out the base.
+    const before = await page.evaluate(() => window.__shadowIsland!.power());
+    expect(before.cut).toBe(false);
+    expect(before.searchlightsOn).toBeGreaterThan(0);
+    expect(before.festive).toBe(1);
+    const [sx, , sz] = before.breakerStand!;
+    // Face the board: try the four headings until the prompt appears.
+    let prompt: string | null = null;
+    for (const heading of [0, 90, 180, 270]) {
+      await teleport(page, sx!, sz!, heading);
+      await frames(page, 2);
+      prompt = await page.evaluate(() => window.__shadowIsland!.interactionPrompt());
+      if (prompt === 'Sabotage generator') break;
+    }
+    expect(prompt).toBe('Sabotage generator');
+    await page.keyboard.press('KeyE');
+    await expect.poll(() => page.evaluate(() => window.__shadowIsland!.objectives().index)).toBe(3);
+    const after = await page.evaluate(() => window.__shadowIsland!.power());
+    expect(after).toMatchObject({ cut: true, searchlightsOn: 0, festive: 0 });
+    // The blackout is part of the checkpoint: a reload keeps it, quitting resets it.
+    await teleport(page, 0, 10, 0);
+    await page.evaluate(() => window.__shadowIsland!.restartCheckpoint());
+    await frames(page, 2);
+    expect(await page.evaluate(() => window.__shadowIsland!.power())).toMatchObject({ cut: true, searchlightsOn: 0 });
+    expect((await page.evaluate(() => window.__shadowIsland!.objectives())).index).toBe(3);
+    // Changing settings keeps the base dark.
+    await page.evaluate(() => window.__shadowIsland!.settings({ weather: 'clear' }));
+    await frames(page, 2);
+    expect((await page.evaluate(() => window.__shadowIsland!.power())).searchlightsOn).toBe(0);
 
     // Command post at (16, -30), 9 m deep: door on its south face (z ≈ -25.5).
     await teleport(page, 16, -24.2, 0);

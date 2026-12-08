@@ -282,6 +282,8 @@ export class Game {
     });
     this.mission = new MissionSystem(FORTRESS_MISSION, this.events);
     this.mission.onCheckpoint = (id) => this.saveCheckpoint(id);
+    const breaker = this.sector.breaker;
+    if (breaker) breaker.onCut = (live) => this.setPowerCut(breaker.cut, live);
     const snowLamps: SnowLampSource[] = [];
     for (const s of this.world.structures.values()) {
       for (const name of ['lamp', 'doorLamp']) {
@@ -372,6 +374,43 @@ export class Game {
     }
   }
 
+  // ------------------------------------------------------------------- power
+  /** True once the generator has been sabotaged: the base is blacked out. */
+  powerCut = false;
+
+  /**
+   * Base lighting from the time of day and the power state. Electric lights
+   * (searchlights, floodlights, lamps, Christmas lights) need the generator;
+   * torches burn regardless.
+   */
+  private applyLights(): void {
+    const quality = QUALITY_PRESETS[this.settings.get().quality];
+    const night = this.atmosphere.artificialLights;
+    const lightsOn = night && !this.powerCut;
+    this.materials.setArtificialLights(lightsOn);
+    for (const sl of this.ai.searchlights) sl.setEnabled(lightsOn);
+    this.glows.setLevel(lightsOn && quality.lightGlows ? 1 : 0);
+    this.festive.setLevel(lightsOn ? 1 : 0);
+    this.sector.setIndustrialLightLevel(lightsOn ? this.atmosphere.timeOfDay.industrialLight : 0);
+    this.sector.setTorches(night && this.atmosphere.timeOfDay.sunIntensity < 2.3);
+    this.atmosphere.snowLighting.level = lightsOn ? 1 : 0;
+  }
+
+  /**
+   * Cut or restore base power. `live` = the operative just threw the breakers
+   * (sound, message, and the noise draws nearby guards); otherwise it is a
+   * silent restore from a checkpoint or a restart.
+   */
+  private setPowerCut(cut: boolean, live: boolean): void {
+    this.powerCut = cut;
+    this.applyLights();
+    this.audio.setGenerators(!cut, !live);
+    const breaker = this.sector.breaker;
+    if (!live || !cut || !breaker) return;
+    this.audio.powerDown(breaker.position);
+    this.events.emit('noise', { position: breaker.position.clone(), radius: 26, source: 'interaction' });
+  }
+
   // ---------------------------------------------------------------- settings
   private applySettings(s: GameSettings, initial: boolean): void {
     const quality = QUALITY_PRESETS[s.quality];
@@ -385,13 +424,7 @@ export class Game {
     // Colour grade: sRGB hex → linear Color, then back to display space for the pass.
     const toDisplay = (hex: number) => new THREE.Color(hex).convertLinearToSRGB();
     this.pipeline.setGrade(toDisplay(this.atmosphere.timeOfDay.gradeHighlight), toDisplay(this.atmosphere.timeOfDay.gradeShadow));
-    const lightsOn = this.atmosphere.artificialLights;
-    this.materials.setArtificialLights(lightsOn);
-    for (const sl of this.ai.searchlights) sl.setEnabled(lightsOn);
-    this.glows.setLevel(lightsOn && quality.lightGlows ? 1 : 0);
-    this.festive.setLevel(lightsOn ? 1 : 0);
-    this.sector.setIndustrialLightLevel(lightsOn ? this.atmosphere.timeOfDay.industrialLight : 0);
-    this.sector.setTorches(lightsOn && this.atmosphere.timeOfDay.sunIntensity < 2.3);
+    this.applyLights();
     const t = this.atmosphere.timeOfDay;
     const w = this.atmosphere.weather;
     const mistColor = new THREE.Color(t.fogColor).lerp(new THREE.Color(0xffffff), t.sunIntensity < 0.8 ? 0.12 : 0.35);
@@ -747,7 +780,7 @@ export class Game {
 
   // ------------------------------------------------------------------- frame
   private lightBoost = (target: VisionTarget): number => {
-    if (!this.atmosphere.artificialLights) return 0;
+    if (!this.atmosphere.artificialLights || this.powerCut) return 0;
     for (const p of this.lampPositions) {
       const dx = p.x - target.position.x;
       const dz = p.z - target.position.z;

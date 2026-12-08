@@ -117,6 +117,11 @@ export class FestiveLights {
   }
 
   /** 1 at night (glowing), ~0 in daylight (unlit coloured glass). */
+  /** Current brightness level (0 = off). */
+  get lightLevel(): number {
+    return this.level;
+  }
+
   setLevel(level: number): void {
     this.level = level;
   }

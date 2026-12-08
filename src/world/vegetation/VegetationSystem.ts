@@ -10,7 +10,9 @@ import { hash2, SeededRandom } from '../../utils/random';
 import { smoothstep } from '../../utils/math';
 
 const CELL = 256;
-const TREE_SPACING = 6.5;
+const TREE_SPACING = 4.6;
+/** Keeps per-area odds on open ground tied to the old 6.5 m grid while letting forests pack tighter. */
+const SPACING_SCALE = (TREE_SPACING / 6.5) ** 2;
 const VARIANTS = SPRUCE_VARIANTS;
 
 interface Cell {
@@ -27,7 +29,7 @@ interface Cell {
 }
 
 /** Max simultaneously promoted (full-detail) trees per variant. */
-const HIGH_CAPACITY = 2400;
+const HIGH_CAPACITY = 4000;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Deterministic per-tree brightness variation (same for both LODs). */
@@ -187,7 +189,7 @@ export class VegetationSystem {
         const boost = this.sampler.forestAt(x, z);
         // Dense stands: in configured forests the noise mask matters much less.
         const cover = boost > 1.05 ? Math.max(forest, 0.55) : forest;
-        if (roll > (cover * 0.8 + 0.03) * this.density * boost) continue;
+        if (roll > (cover * 0.8 + 0.03) * this.density * boost * SPACING_SCALE) continue;
         const s = this.sampler.sample(x, z);
         if (s.h < 2.5 || s.h > 215 || s.roadW > 0.02 || s.padW > 0.08) continue;
         if (this.exclusion(x, z)) continue;
